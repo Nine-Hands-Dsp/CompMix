@@ -18,7 +18,7 @@ jobs:
           path: build/CompMix_artefacts/Release/VST3/
 
   macos:
-    runs-on: macos-15-intel     # les Mac arm64 de GitHub sont saturés ; binaire universel quand même
+    runs-on: macos-14            # binaire universel (arm64 + x86_64) ; macos-15-intel restait en file sans être pris
     steps:
       - uses: actions/checkout@v5
       - name: Configure
