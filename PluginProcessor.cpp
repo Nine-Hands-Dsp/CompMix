@@ -275,16 +275,17 @@ void CompMixProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& mid
         tube1x.reset(); tube4x.reset();
         for (auto& x : xoMin) x.reset();
         apLow3.reset(); apHigh1.reset();
-        fadeIn = (int) (0.03 * sr);                          // court fondu d'entrée : aucun clic au changement de mode
+        for (auto& c : cell) c.reset();
+        for (auto& g : cellGain) g = 1.0;
+        single.reset(); singleGain = 1.0;
+        holdOut[0] = lastOut[0]; holdOut[1] = lastOut[1];    // le dernier échantillon sorti s'efface pendant le fondu : aucun saut
+        fadeIn = (int) (0.03 * sr);
     }
     const int firLat = multi && phase == 1 ? (firLen - 1) / 2 : 0;
 
     float* out[2] = { buffer.getWritePointer (0), buffer.getWritePointer (numCh > 1 ? 1 : 0) };
     const float* inR = buffer.getReadPointer (numCh > 1 ? 1 : 0);
     for (int i = 0; i < n; ++i) { dryBuf.setSample (0, i, out[0][i]); dryBuf.setSample (1, i, inR[i]); }
-    double inSum = 0.0;
-    for (int i = 0; i < n; ++i) inSum += 0.5 * ((double) dryBuf.getSample (0, i) * dryBuf.getSample (0, i) + (double) dryBuf.getSample (1, i) * dryBuf.getSample (1, i));
-    inRms = (float) std::sqrt (inSum / n);
 
     //-------------------------------------------------------------- détecteurs
     const float hpf = pHpf->load(), hf = pHf->load();
@@ -307,19 +308,23 @@ void CompMixProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& mid
     if (! multi)
     {
         //---------------------------------------------------------- mode simple : une cellule T4 (stéréo liée), boucle de contre-réaction
+        const float* in[2] = { dryBuf.getReadPointer (0), dryBuf.getReadPointer (1) };
+        float* wo[2] = { wetBuf.getWritePointer (0), wetBuf.getWritePointer (1) };
+        double minGain = 1.0;
         for (int i = 0; i < n; ++i)
         {
             sPeak += (peakT - sPeak) * aS;
             double sc = 0.0;
             for (int ch = 0; ch < 2; ++ch)
             {
-                const double y = dryBuf.getSample (ch, i) * singleGain;
-                wetBuf.setSample (ch, i, (float) y);
+                const double y = in[ch][i] * singleGain;
+                wo[ch][i] = (float) y;
                 sc = jmax (sc, std::abs (scHf[0].process (scHpf[0][0].process (y, ch), ch)));
             }
             singleGain = single.process (sPeak * sc, limit);
-            grMax = jmax (grMax, (float) -Decibels::gainToDecibels (singleGain));
+            minGain = jmin (minGain, singleGain);
         }
+        grMax = (float) -Decibels::gainToDecibels (minGain);
         for (int b = 0; b < kBands; ++b) cellGain[b] = 1.0;
     }
     else
@@ -386,6 +391,7 @@ void CompMixProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& mid
             onT[b]  = anySolo ? (band[b].solo->load() > 0.5f ? 1.0 : 0.0) : 1.0;
             lim[b]  = limit || band[b].limit->load() > 0.5f;
         }
+        double bandMin[kBands] { 1, 1, 1, 1 };
         for (int i = 0; i < n; ++i)
         {
             sPeak += (peakT - sPeak) * aS;
@@ -407,12 +413,12 @@ void CompMixProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& mid
                     sum[ch] += o * sBandOn[b];
                 }
                 cellGain[b] = cell[b].process (sPeak * sBandPr[b] * sc, lim[b]);
-                bandGr[b] = jmax (bandGr[b], (float) -Decibels::gainToDecibels (cellGain[b]));
+                bandMin[b] = jmin (bandMin[b], cellGain[b]);
             }
             wetBuf.setSample (0, i, (float) sum[0]);
             wetBuf.setSample (1, i, (float) sum[1]);
         }
-        for (int b = 0; b < kBands; ++b) grMax = jmax (grMax, bandGr[b]);
+        for (int b = 0; b < kBands; ++b) { bandGr[b] = (float) -Decibels::gainToDecibels (bandMin[b]); grMax = jmax (grMax, bandGr[b]); }
         singleGain = 1.0;
     }
     grDb = grMax;
@@ -448,15 +454,16 @@ void CompMixProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& mid
     for (int i = 0; i < n; ++i)
     {
         sMix += (mixT - sMix) * aS; sOut += (outT - sOut) * aS; sPower += (powT - sPower) * aS;
-        float fade = 1.0f;
-        if (fadeIn > 0) { fade = 1.0f - (float) fadeIn / (float) (0.03 * sr); --fadeIn; }
+        double fade = 1.0, hold = 0.0;
+        if (fadeIn > 0) { fade = 1.0 - (double) fadeIn / (0.03 * sr); hold = (1.0 - fade) * (1.0 - fade); --fadeIn; }
         for (int ch = 0; ch < 2; ++ch)
         {
             dryDelay.setSample (ch, dryPos, dryBuf.getSample (ch, i));
             const double dry = dryDelay.getSample (ch, (dryPos - activeLatency + D) % D);
             const double wet = wetBuf.getSample (ch, i);
             const double m = (dry * (1.0 - sMix) + wet * sMix) * sOut;
-            const double o = (dry * (1.0 - sPower) + m * sPower) * fade;
+            const double o = (dry * (1.0 - sPower) + m * sPower) * fade + holdOut[ch] * hold;
+            lastOut[ch] = o;
             if (ch < numCh) out[ch][i] = (float) o;
             outSum += 0.5 * o * o;
         }

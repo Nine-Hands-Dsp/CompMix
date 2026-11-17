@@ -80,14 +80,13 @@ namespace cm
     //  - mémoire : plus la cellule a été éclairée longtemps, plus la fin du relâchement est lente ;
     //  - courbe douce : la conductance de la cellule croît plus vite que la lumière (genou très large),
     //    environ 3:1 en Compress ; en Limit, sensibilité plus haute et courbe plus raide (environ 10:1 au-delà).
-    inline double kCompExp = 2.5, kLimitExp = 6.0, kFastShare = 0.7;
+    constexpr double kCompExp = 2.5, kLimitExp = 6.0, kFastShare = 0.7;
 
     struct OptoCell
     {
         double fs = 48000;
-        double light = 0, fast = 0, slow = 0, memory = 0;
-        double aLightUp = 0, aLightDn = 0, aFastUp = 0, aFastDn = 0, aSlowUp = 0, aMemUp = 0, aMemDn = 0;
-        double grDb = 0;    // réduction de gain actuelle (dB, positive)
+        double light = 0, fast1 = 0, fast = 0, slow = 0, memory = 0;
+        double aLightUp = 0, aLightDn = 0, aFastUp = 0, aFastDn = 0, aSlowUp = 0, aMemUp = 0, aMemDn = 0, invFs = 1.0 / 48000;
 
         static double coef (double seconds, double fs) { return 1.0 - std::exp (-1.0 / (seconds * fs)); }
 
@@ -96,14 +95,17 @@ namespace cm
             fs = sampleRate;
             aLightUp = coef (0.0006, fs);   // panneau EL : montée quasi immédiate
             aLightDn = coef (0.0040, fs);   // rémanence courte du phosphore
-            aFastUp  = coef (0.030, fs);    // photorésistance : attaque ~10 ms
-            aFastDn  = coef (0.040, fs);    // premier temps du relâchement
+            // photorésistance, partie rapide : deux pôles en cascade (attaque ~10 ms, premier temps du
+            // relâchement ~60 ms) ; le second pôle filtre l'ondulation du redressement dans le grave
+            aFastUp  = coef (0.0105, fs);
+            aFastDn  = coef (0.0200, fs);
             aSlowUp  = coef (0.045, fs);
             aMemUp   = coef (2.5, fs);      // la mémoire se charge en quelques secondes d'éclairage
             aMemDn   = coef (12.0, fs);     // et se vide en une douzaine de secondes
+            invFs = 1.0 / fs;
             reset();
         }
-        void reset() { light = fast = slow = memory = 0; grDb = 0; }
+        void reset() { light = fast1 = fast = slow = memory = 0; }
 
         // drive : niveau du détecteur déjà multiplié par le gain de PEAK REDUCTION (redressé)
         // renvoie le gain linéaire du diviseur (<= 1)
@@ -114,11 +116,11 @@ namespace cm
             light += (d - light) * (d > light ? aLightUp : aLightDn);
             // conductance visée : loi de puissance de la photorésistance (genou doux)
             const double l = std::max (0.0, light);
-            const double target = limit ? std::pow (l, kLimitExp) : std::pow (l, kCompExp);
+            const double target = l <= 0.0 ? 0.0 : std::exp ((limit ? kLimitExp : kCompExp) * std::log (l));
             // deux constantes de temps de la cellule CdS
-            fast += (target - fast) * (target > fast ? aFastUp : aFastDn);
-            const double slowRel = 0.45 + 4.6 * memory;                    // 0,45 s à ~5 s selon l'historique
-            const double aSlowDn = 1.0 - std::exp (-1.0 / (slowRel * fs));
+            fast1 += (target - fast1) * (target > fast1 ? aFastUp : aFastDn);
+            fast  += (fast1 - fast) * (fast1 > fast ? aFastUp : aFastDn);
+            const double aSlowDn = invFs / (0.45 + 4.6 * memory);          // 0,45 s à ~5 s selon l'historique (pas d'exp par échantillon)
             slow += (target - slow) * (target > slow ? aSlowUp : aSlowDn);
             // mémoire : temps passé sous forte lumière
             const double exposure = std::min (1.0, target * 0.35);
@@ -132,6 +134,8 @@ namespace cm
     //------------------------------------------------------------------ étages à lampes + transformateur
     // 12AX7 (gain) puis 12BH7 (sortie) : très linéaires à niveau normal, harmonique 2 qui monte
     // doucement avec le niveau, saturation douce et asymétrique quand on pousse le GAIN.
+    constexpr double kDrive = 0.55;   // réserve des lampes : ~0,25 % de DHT à −12 dBFS (+10 dBm), saturation au-delà de 0 dBFS
+
     struct TubeStage
     {
         Biquad dcBlock, hfRoll;
@@ -153,7 +157,7 @@ namespace cm
         }
         inline double process (double x, int ch)
         {
-            double y = triode (x * 0.9) / 0.9;
+            double y = triode (x * kDrive) / kDrive;
             y = dcBlock.process (y, ch);
             // fer du transformateur : légère saturation du grave à fort niveau
             y = y - 0.012 * y * y * y;

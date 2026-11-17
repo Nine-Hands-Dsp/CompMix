@@ -45,4 +45,5 @@ cmake --build build --config Release
 
 | Version | Changements |
 |---|---|
+| 1.0.1 | Cellule optique affinée : moins de distorsion dans le grave sous forte compression (50 Hz : 0,21 % au lieu de 0,74 %), relâchement de la première moitié recalé sur le LA-2A (~60 ms), lampes avec plus de réserve ; changement de mode sans clic ; moteur plus léger. |
 | 1.0.0 | Première version : cellule optique T4, lampes, COMP / LIMIT, HF, SC HPF, MIX, OUTPUT, suréchantillonnage 4x, mode multibande 4 bandes (phase minimale ou linéaire), presets, MIDI Learn, anti-gel v2. |

@@ -145,11 +145,12 @@ f += bullets(["<b>Attaque</b> : environ 10 ms, jamais instantanée ; les pics tr
               "<b>Relâchement en deux temps</b> : la première moitié de la réduction de gain revient en 60 à 150 ms, le reste en 1 à 10 s.",
               "<b>Mémoire</b> : après une longue compression, la cellule reste plus longtemps « éclairée » et relâche plus lentement. Mesuré : retour à 90 % en 3,4 s après une phrase d'une demi-seconde, en 9,4 s après 8 s de compression forte.",
               "<b>Contre-réaction</b> : le détecteur écoute le signal déjà atténué, d'où la courbe très douce et le côté « nivellement » du LA-2A.",
-              "<b>Lampes</b> : à GAIN 50 et −18 dBFS, l'harmonique 2 est à −51 dB (quasi transparent) ; en poussant le GAIN, la saturation monte doucement, avec l'harmonique 2 en premier."])
+              "<b>Grave propre</b> : la partie rapide de la cellule filtre l'ondulation du signal redressé ; une basse à 50 Hz compressée de 13 dB reste sous 0,25 % de distorsion.",
+              "<b>Lampes</b> : à GAIN 50 et −18 dBFS, l'harmonique 2 est à −55 dB (quasi transparent) ; en poussant le GAIN, la saturation monte doucement, avec l'harmonique 2 en premier."])
 f.append(Spacer(1, 2 * mm))
 f.append(table([["Entrée (1 kHz)", "−30 dBFS", "−20 dBFS", "−15 dBFS", "−10 dBFS", "−5 dBFS", "0 dBFS"],
                 ["COMP, PEAK REDUCTION 50", "0,1 dB", "1,5 dB", "3,3 dB", "5,8 dB", "8,7 dB", "11,9 dB"],
-                ["LIMIT, PEAK REDUCTION 50", "0 dB", "2,7 dB", "6,1 dB", "10,0 dB", "14,1 dB", "18,4 dB"]],
+                ["LIMIT, PEAK REDUCTION 50", "0 dB", "2,7 dB", "6,1 dB", "10,1 dB", "14,2 dB", "18,5 dB"]],
                [44 * mm] + [(W - 44 * mm) / 6] * 6))
 f.append(P("Réduction de gain mesurée en régime établi, détecteur neutre (HF 0, SC HPF Off).", "small"))
 

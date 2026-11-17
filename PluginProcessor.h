@@ -55,7 +55,7 @@ public:
     //------------------------------------------------------------------ mesures (thread audio -> interface)
     std::atomic<float> grDb { 0.0f };                  // réduction de gain (mono : la cellule ; multi : la plus forte)
     std::atomic<float> bandGrDb[kBands];
-    std::atomic<float> outRms { 0.0f }, inRms { 0.0f }; // niveau efficace du dernier bloc (linéaire)
+    std::atomic<float> outRms { 0.0f };                 // niveau efficace du dernier bloc (linéaire)
     std::atomic<double> currentRate { 48000.0 };
 
     static constexpr int kFifoSize = 1 << 15;
@@ -138,6 +138,7 @@ private:
     int activeLatency = 0;
     int lastMulti = -1, lastPhase = -1, lastOs = -1;
     int fadeIn = 0;
+    double lastOut[2] { 0, 0 }, holdOut[2] { 0, 0 };
 
     // valeurs lissées
     double sGain = 1, sOut = 1, sMix = 1, sPower = 1, sPeak = 0;
