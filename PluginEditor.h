@@ -3,6 +3,7 @@
 #include "PluginProcessor.h"
 #include "CmMenu.h"
 #include "WindowMinSize.h"
+#include "NhRackKnob.h"
 
 class CompMixEditor;
 
@@ -18,7 +19,8 @@ namespace CmUi
     class Knob : public Component
     {
     public:
-        Knob (CompMixEditor& e, String labelText, bool bigKnob);
+        Knob (CompMixEditor& e, String l, bool bigKnob);
+        ~Knob() override;
         void attach (RangedAudioParameter* p);
         void paint (Graphics&) override;
         void mouseDown (const MouseEvent&) override;
@@ -27,14 +29,29 @@ namespace CmUi
         void mouseDoubleClick (const MouseEvent&) override;
         void mouseWheelMove (const MouseEvent&, const MouseWheelDetails&) override;
         void tick();                              // 30 Hz : flou de mouvement
+        Point<float> centre() const;
+        float ringRadius() const;
+        String valueText() const;
+        Rectangle<float> labelBox() const;
+        float pillFont() const;
+        float pillAlpha() const;
+        void touchPill();
+        nhrack::PillOverlay::Pill pill() const;
+        float valueFont = 11.0f, ringScale = 1.0f;   // < 1 : potards serrés, laisse de la place à la pastille
         RangedAudioParameter* param = nullptr;
         String label;
-        bool big = false;
+        bool big = false, bipolar = false;
+        Colour colour { 0xff2f8fff };
+        std::function<String (float)> format;
         float value() const { return norm; }
     private:
         CompMixEditor& ed;
         std::unique_ptr<ParameterAttachment> att;
-        float norm = 0.0f, dragStart = 0.0f, shownAngle = 0.0f, prevAngle = 0.0f, blur = 0.0f;
+        float norm = 0.0f, dragStart = 0.0f, shownAngle = 0.0f, prevAngle = 0.0f, blur = 0.0f, blurDir = 1.0f;
+        Image face;               // face d'alu anodisé précalculée (timer)
+        int facePx = 0;
+        double lastActive = -100.0;   // dernière action (clic, molette, valeur qui bouge)
+        float lastNorm = -1.0f;
         bool dragging = false;
         static float angleOf (float v) { return MathConstants<float>::pi * (-0.75f + 1.5f * v); }
     };
@@ -100,6 +117,7 @@ public:
     void selectBand (int b);
     juce::Rectangle<float> R (float x, float y, float w, float h) const { const float s = sc(); return { x * s, y * s, w * s, h * s }; }
 
+    nhrack::PillOverlay pills;                        // pastilles de valeur, au-dessus de tout (déclaré avant les potards)
     CmUi::Knob gainKnob, peakKnob, hpfKnob, hfKnob, mixKnob, outKnob, bandPr, bandGain, bandMix;
     CmUi::Display display;
 
