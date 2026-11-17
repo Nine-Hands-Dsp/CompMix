@@ -179,6 +179,59 @@ int main()
         set (p, "mix", 100); set (p, "multi", 0); set (p, "phase", 0);
     }
 
+
+    // 6. distorsion sous compression (le grave ne doit pas être modulé par la cellule)
+    std::cout << "== distorsion sous compression (PEAK REDUCTION 60, -6 dBFS, OS) ==\n";
+    for (double f0 : { 50.0, 100.0, 1000.0 })
+        for (float pr : { 0.0f, 60.0f })
+        {
+            set (p, "multi", 0); set (p, "peak", pr); set (p, "gain", 50); set (p, "os", 1); set (p, "limit", 0); set (p, "mix", 100);
+            p.prepareToPlay (fs, 256);
+            auto y = tone (f0, { { 3.0, -6.0 } }, fs); run (p, y);
+            auto h = [&] (int kk)
+            {
+                std::complex<double> acc (0, 0); const int a = (int) (2.0 * fs), len = (int) fs;
+                for (int n = 0; n < len; ++n)
+                {
+                    const double w = 0.5 - 0.5 * std::cos (2 * MathConstants<double>::pi * n / (len - 1));
+                    acc += w * (double) y.getSample (0, a + n) * std::polar (1.0, -2 * MathConstants<double>::pi * f0 * kk * (a + n) / fs);
+                }
+                return std::abs (acc);
+            };
+            const double h1 = h (1);
+            double thd = 0; for (int kk = 2; kk <= 7; ++kk) thd += (h (kk) / h1) * (h (kk) / h1);
+            std::cout << f0 << " Hz, PR " << pr << " : GR " << String (p.grDb.load(), 1) << " dB, H2 " << String (20 * std::log10 (h (2) / h1 + 1e-12), 1)
+                      << " dB, H3 " << String (20 * std::log10 (h (3) / h1 + 1e-12), 1) << " dB, THD " << String (100 * std::sqrt (thd), 3) << " %\n";
+        }
+    // 7. attaque à compression modérée
+    {
+        set (p, "peak", 45); p.prepareToPlay (fs, 256);
+        auto y = tone (1000, { { 1.0, -30 }, { 1.0, -12 }, { 6.0, -30 } }, fs);
+        MidiBuffer m; std::vector<float> gr;
+        for (int s0 = 0; s0 < y.getNumSamples(); s0 += 32) { AudioBuffer<float> blk (y.getArrayOfWritePointers(), 2, s0, 32); p.processBlock (blk, m); gr.push_back (p.grDb.load()); }
+        const double bt = 32.0 / fs; const int on = (int) (1.0 / bt), off = (int) (2.0 / bt); const float pk = gr[(size_t) off - 1];
+        int t63 = on; while (gr[(size_t) t63] < 0.63f * pk) ++t63;
+        int r50 = off; while (gr[(size_t) r50] > 0.5f * pk) ++r50;
+        std::cout << "PR 45, -30 -> -12 dBFS : GR " << String (pk, 1) << " dB, attaque 63 % " << String ((t63 - on) * bt * 1000, 1) << " ms, relachement 50 % " << String ((r50 - off) * bt * 1000, 0) << " ms\n";
+    }
+    // 8. coût CPU (10 s de bruit stéréo, blocs de 256)
+    {
+        std::cout << "== CPU (10 s stereo, 48 kHz) ==\n";
+        AudioBuffer<float> nz (2, (int) (10 * fs)); std::mt19937 rng (5); std::normal_distribution<float> nd (0.0f, 0.2f);
+        for (int ch = 0; ch < 2; ++ch) for (int i = 0; i < nz.getNumSamples(); ++i) nz.setSample (ch, i, nd (rng));
+        struct M { const char* n; int multi, phase, os; };
+        for (auto mm : { M { "simple, OS off", 0, 0, 0 }, M { "simple, OS 4x", 0, 0, 1 }, M { "multi MIN, OS 4x", 1, 0, 1 }, M { "multi LIN, OS 4x", 1, 1, 1 } })
+        {
+            set (p, "multi", (float) mm.multi); set (p, "phase", (float) mm.phase); set (p, "os", (float) mm.os); set (p, "peak", 55);
+            p.prepareToPlay (fs, 256); MessageManager::getInstance()->runDispatchLoopUntil (200);
+            AudioBuffer<float> y; y.makeCopyOf (nz);
+            const double t0 = Time::getMillisecondCounterHiRes(); run (p, y); const double t1 = Time::getMillisecondCounterHiRes();
+            std::cout << mm.n << " : " << String ((t1 - t0) / 10000.0 * 100.0, 2) << " % d'un coeur\n";
+        }
+        set (p, "multi", 0); set (p, "phase", 0); set (p, "os", 1);
+    }
+    if (std::getenv ("CM_BENCH") != nullptr) return 0;
+
     // 5. captures
     {
         p.loadFactoryPreset (1);
