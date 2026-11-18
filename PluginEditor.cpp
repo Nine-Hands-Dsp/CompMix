@@ -85,6 +85,52 @@ namespace
             if (db <= D[k + 1]) return P[k] + (db - D[k]) / (D[k + 1] - D[k]) * (P[k + 1] - P[k]);
         return 1.0f + (db - 3.0f) * 0.02f;
     }
+    //------------------------------------------------------------------ lumière à 45° en haut à gauche : ombres portées et occlusion
+    // dégradé orienté à 45° quelle que soit la forme (clair en haut à gauche, sombre en bas à droite)
+    ColourGradient diag (Rectangle<float> r, Colour tl, Colour br)
+    {
+        const float k = 0.5f * jmax (r.getWidth(), r.getHeight());
+        const auto c = r.getCentre();
+        return ColourGradient (tl, c.x - k, c.y - k, br, c.x + k, c.y + k, false);
+    }
+    // élément en relief : occlusion de contact tout autour, puis ombre portée douce décalée à 45° vers le bas à droite
+    void raisedShadow (Graphics& g, Rectangle<float> r, float rad, float s, float depth)
+    {
+        for (int i = 6; i >= 0; --i)
+        {
+            const float e = (0.8f + (float) i * 1.7f) * s, d = depth * s * (0.55f + 0.075f * (float) i);
+            g.setColour (Colours::black.withAlpha (0.060f));
+            g.fillRoundedRectangle (r.translated (d, d).expanded (e), rad + e);
+        }
+        for (int i = 3; i >= 1; --i)
+        {
+            const float e = (float) i * 0.9f * s;
+            g.setColour (Colours::black.withAlpha (0.10f));
+            g.fillRoundedRectangle (r.expanded (e), rad + e);
+        }
+    }
+    // arête d'un élément en relief : éclairée en haut à gauche, dans l'ombre en bas à droite
+    void raisedEdge (Graphics& g, Rectangle<float> r, float rad, float s)
+    {
+        g.setGradientFill (diag (r, Colours::white.withAlpha (0.20f), Colours::black.withAlpha (0.55f)));
+        g.drawRoundedRectangle (r.reduced (0.5f * s), rad, 1.1f * s);
+    }
+    // creux dans la façade : ombre intérieure le long des bords haut et gauche, lèvre éclairée en bas à droite
+    void recessed (Graphics& g, Rectangle<float> r, float rad, float s, float depth = 1.0f)
+    {
+        g.setGradientFill (diag (r, Colours::black.withAlpha (0.55f), Colours::white.withAlpha (0.13f)));
+        g.drawRoundedRectangle (r.expanded (0.8f * s), rad + 0.8f * s, 1.0f * s);
+        g.saveState();
+        Path clip; clip.addRoundedRectangle (r, rad);
+        g.reduceClipRegion (clip);
+        for (int i = 1; i <= 4; ++i)
+        {
+            const float d = (float) i * 1.3f * s * depth;
+            g.setColour (Colours::black.withAlpha (0.13f));
+            g.drawRoundedRectangle (r.translated (d, d).expanded (d), rad + d, 2.0f * d);
+        }
+        g.restoreState();
+    }
 }
 
 //==============================================================================
@@ -380,12 +426,9 @@ void Display::paint (Graphics& g)
     const float s = ed.sc();
     const auto p = plot();
     // écran : vitre sombre encastrée
-    g.setColour (Colours::black.withAlpha (0.45f));
-    g.fillRoundedRectangle (p.expanded (6 * s).translated (3 * s, 3 * s), 10 * s);
     g.setColour (cScreen);
     g.fillRoundedRectangle (p.expanded (6 * s), 10 * s);
-    g.setColour (Colour (0xff363b44));
-    g.drawRoundedRectangle (p.expanded (6 * s), 10 * s, 1.0f);
+    recessed (g, p.expanded (6 * s), 10 * s, s, 1.4f);
 
     g.saveState();
     g.reduceClipRegion (p.toNearestInt());
@@ -593,7 +636,13 @@ void CompMixEditor::paintLed (Graphics& g, Point<float> c, float level)
         g.setGradientFill (halo);
         g.fillEllipse (Rectangle<float> (44 * s, 44 * s).withCentre (c));
     }
-    // bague
+    // bague en relief : occlusion + ombre portée à 45°
+    for (int i = 4; i >= 0; --i)
+    {
+        const float e = (17.0f + 2.0f * (float) i) * s, d = (1.2f + 0.45f * (float) i) * s;
+        g.setColour (Colours::black.withAlpha (0.09f));
+        g.fillEllipse (Rectangle<float> (e, e).withCentre (c.translated (d, d)));
+    }
     ColourGradient ring (Colour (0xff6a707a), c.x - 7 * s, c.y - 7 * s, Colour (0xff15171b), c.x + 7 * s, c.y + 7 * s, false);
     g.setGradientFill (ring);
     g.fillEllipse (Rectangle<float> (17 * s, 17 * s).withCentre (c));
@@ -616,12 +665,9 @@ void CompMixEditor::paintSeg (Graphics& g, float cx, float y, const StringArray&
     g.setFont (font (2, 12 * s).withExtraKerningFactor (0.08f));
     g.drawText (label, R (cx - 80, y - 24, 160, 16), Justification::centred, false);
     const auto all = R (cx - w * n * 0.5f, y, w * n, 30);
-    g.setColour (Colours::white.withAlpha (0.05f));
-    g.fillRoundedRectangle (all.translated (0, 1.0f), 6 * s);
     g.setColour (cSegBg);
     g.fillRoundedRectangle (all, 6 * s);
-    g.setColour (cSegBorder);
-    g.drawRoundedRectangle (all.reduced (0.5f), 6 * s, 1.0f);
+    recessed (g, all, 6 * s, s);
     for (int i = 0; i < n; ++i)
     {
         const auto r = segRect (cx, y, n, w, i);
@@ -629,7 +675,9 @@ void CompMixEditor::paintSeg (Graphics& g, float cx, float y, const StringArray&
         {
             g.setColour (cAccent.withAlpha (0.35f * glow()));
             g.fillRoundedRectangle (r.reduced (1 * s), 5 * s);
-            g.setColour (cAccent);
+            g.setColour (Colours::black.withAlpha (0.35f));                       // le curseur sort du creux : petite ombre à 45°
+            g.fillRoundedRectangle (r.reduced (3 * s).translated (1.2f * s, 1.2f * s), 4 * s);
+            g.setGradientFill (diag (r, cAccent.brighter (0.25f), cAccent.darker (0.15f)));
             g.fillRoundedRectangle (r.reduced (3 * s), 4 * s);
         }
         g.setColour (i == sel ? Colour (0xff0a0e14) : cDim);
@@ -641,17 +689,15 @@ void CompMixEditor::paintSeg (Graphics& g, float cx, float y, const StringArray&
 void CompMixEditor::paintButton (Graphics& g, Rectangle<float> r, const String& t, bool on)
 {
     const float s = sc();
-    g.setColour (Colours::white.withAlpha (0.05f));
-    g.fillRoundedRectangle (r.translated (0, 1.0f), 6 * s);
+    raisedShadow (g, r, 6 * s, s, 3.0f);
     if (on)
     {
         g.setColour (cAccent.withAlpha (0.30f * glow()));
         g.fillRoundedRectangle (r.expanded (3 * s), 8 * s);
     }
-    g.setColour (on ? cAccent : Colour (0xff181b20));
+    g.setGradientFill (on ? diag (r, cAccent.brighter (0.22f), cAccent.darker (0.12f)) : diag (r, Colour (0xff23272d), Colour (0xff131519)));
     g.fillRoundedRectangle (r, 6 * s);
-    g.setColour (on ? cAccent.brighter (0.2f) : cSegBorder);
-    g.drawRoundedRectangle (r.reduced (0.5f), 6 * s, 1.0f);
+    raisedEdge (g, r, 6 * s, s);
     g.setColour (on ? Colour (0xff0a0e14) : cText);
     g.setFont (font (2, 12 * s));
     g.drawText (t, r, Justification::centred, false);
@@ -662,12 +708,10 @@ void CompMixEditor::paintVu (Graphics& g)
     const float s = sc();
     const auto v = vuRect();
     // boîtier
-    g.setColour (Colours::black.withAlpha (0.5f));
-    g.fillRoundedRectangle (v.expanded (10 * s).translated (5 * s, 7 * s), 12 * s);
-    g.setColour (Colour (0xff141619));
+    raisedShadow (g, v.expanded (10 * s), 10 * s, s, 7.0f);
+    g.setGradientFill (diag (v.expanded (10 * s), Colour (0xff23262b), Colour (0xff0f1013)));
     g.fillRoundedRectangle (v.expanded (10 * s), 10 * s);
-    g.setColour (Colour (0xff4a505a));
-    g.drawRoundedRectangle (v.expanded (10 * s).reduced (0.5f), 10 * s, 1.2f);
+    raisedEdge (g, v.expanded (10 * s), 10 * s, s);
     // cadran rétroéclairé
     g.setColour (Colour (0xff0b0f17));
     g.fillRoundedRectangle (v, 6 * s);
@@ -734,6 +778,7 @@ void CompMixEditor::paintVu (Graphics& g)
     g.setColour (Colours::white.withAlpha (0.04f));
     g.fillPath (glass);
     g.restoreState();
+    recessed (g, v, 6 * s, s, 1.3f);                                         // la vitre est en retrait dans le boîtier
 }
 
 void CompMixEditor::paintRack (Graphics& g)
@@ -752,8 +797,7 @@ void CompMixEditor::paintRack (Graphics& g)
         {
             g.setColour (Colour (0xff0a0b0d));
             g.fillRoundedRectangle (R (ex + 14, yy - 18, 18, 36), 9 * s);
-            g.setColour (Colours::white.withAlpha (0.08f));
-            g.drawRoundedRectangle (R (ex + 14, yy - 18, 18, 36).translated (0.5f * s, 1.0f * s), 9 * s, 1.0f);
+            recessed (g, R (ex + 14, yy - 18, 18, 36), 9 * s, s, 1.6f);
         }
     }
     g.setColour (Colour (0xff141619)); g.fillRect (R (45, 0, 2, 500)); g.fillRect (R (1553, 0, 2, 500));
@@ -774,14 +818,9 @@ void CompMixEditor::paintRack (Graphics& g)
     // barre de presets / ligne d'état (même pastille)
     {
         const auto p = pill();
-        g.setColour (Colours::white.withAlpha (0.06f));
-        g.fillRoundedRectangle (p.translated (0, 1.0f), p.getHeight() * 0.5f);
-        g.setColour (Colour (0xff0a0b0d));
-        g.fillRoundedRectangle (p.expanded (1.0f), p.getHeight() * 0.5f + 1.0f);
         g.setColour (Colour (0xff0d0f12));
         g.fillRoundedRectangle (p, p.getHeight() * 0.5f);
-        g.setColour (Colour (0xff3a3f48));
-        g.drawRoundedRectangle (p.reduced (0.5f), p.getHeight() * 0.5f, 1.0f);
+        recessed (g, p, p.getHeight() * 0.5f, s);
         const float a = 1.0f - statusAlpha;
         g.setFont (font (1, 22 * s));
         if (a > 0.01f)
@@ -846,12 +885,10 @@ void CompMixEditor::paintBandPanel (Graphics& g)
     const float s = sc();
     const int b = proc.selectedBand.load();
     const auto panel = R (60, 928, 1480, 108);
-    g.setColour (Colours::black.withAlpha (0.35f));
-    g.fillRoundedRectangle (panel.translated (2 * s, 3 * s), 10 * s);
-    g.setColour (Colour (0xff1e2126));
+    raisedShadow (g, panel, 10 * s, s, 5.0f);
+    g.setGradientFill (diag (panel, Colour (0xff23262c), Colour (0xff191b1f)));
     g.fillRoundedRectangle (panel, 10 * s);
-    g.setColour (Colour (0xff363b44));
-    g.drawRoundedRectangle (panel.reduced (0.5f), 10 * s, 1.0f);
+    raisedEdge (g, panel, 10 * s, s);
     static const char* names[4] = { "LOW", "LOW MID", "HIGH MID", "HIGH" };
     const auto xo = proc.crossovers();
     const double lo = b == 0 ? 20.0 : xo[(size_t) b - 1], hi = b == 3 ? 20000.0 : xo[(size_t) b];
