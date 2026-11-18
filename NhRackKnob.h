@@ -82,9 +82,16 @@ namespace nhrack
             g.setColour (Colours::white.withAlpha (al)); g.fillEllipse (Rectangle<float> (dr * 1.8f, dr * 1.8f).withCentre (e));
         }
         const float rb = k.ring * 0.80f, rf = faceRadius (k.ring);
-        // ombre portée vers le bas à droite
+        // occlusion de contact : la façade s'assombrit au pied du bouton, tout autour
         {
-            const auto sc = k.c + Point<float> (1.0f, 1.0f) * (0.07f * rb);
+            ColourGradient ao (Colours::black.withAlpha (0.55f * al), k.c.x, k.c.y, Colours::transparentBlack, k.c.x + rb * 1.16f, k.c.y, true);
+            ao.addColour (0.84, Colours::black.withAlpha (0.50f * al));
+            g.setGradientFill (ao);
+            g.fillEllipse (Rectangle<float> (rb * 2.32f, rb * 2.32f).withCentre (k.c));
+        }
+        // ombre portée vers le bas à droite (lumière en haut à gauche, 45° : décalage x = y)
+        {
+            const auto sc = k.c + Point<float> (1.0f, 1.0f) * (0.10f * rb);
             ColourGradient sh (Colours::black.withAlpha (0.7f * al), sc.x, sc.y, Colours::transparentBlack, sc.x + rb * 1.22f, sc.y, true);
             sh.addColour (0.70, Colours::black.withAlpha (0.42f * al));
             g.setGradientFill (sh);
