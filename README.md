@@ -45,6 +45,7 @@ cmake --build build --config Release
 
 | Version | Changements |
 |---|---|
+| 1.0.4 | Menu Plugin size : sous-menu « Default size » pour choisir la taille d'ouverture des nouvelles fenêtres (60 / 75 / 100 %, commune à toutes les instances) ; ligne d'état sans scintillement (son opacité oscillait entre 100 et 89 % à chaque image) ; chiffres à chasse fixe, le texte ne bouge plus quand une valeur change. |
 | 1.0.3 | Lumière de façade à 45° en haut à gauche sur tous les éléments : ombres portées douces vers le bas à droite et occlusion de contact (potards, VU, boutons, voyants, panneau de bande), creux éclairés côté bas droit (sélecteurs, barre de presets, écran, vitre du VU, fentes des oreilles). |
 | 1.0.2 | Nouveau potard de la série rack (aluminium anodisé noir, anneau lumineux, valeur en pastille). |
 | 1.0.1 | Cellule optique affinée : moins de distorsion dans le grave sous forte compression (50 Hz : 0,21 % au lieu de 0,74 %), relâchement de la première moitié recalé sur le LA-2A (~60 ms), lampes avec plus de réserve ; changement de mode sans clic ; moteur plus léger. |
