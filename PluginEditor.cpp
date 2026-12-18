@@ -1233,15 +1233,22 @@ void CompMixEditor::timerCallback()
     // réglages qui bougent (souris, automation, MIDI) -> ligne d'état
     auto& params = proc.getParameters();
     bool facadeChanged = false;
+    const String nhStatus0 = status; const double nhStatusT0 = statusTime; const bool nhDirty0 = proc.presetDirty.load(); int nhChanged = 0;
     for (int i = 0; i < params.size() && i < (int) lastParamValues.size(); ++i)
     {
         const float v = params[i]->getValue();
         if (std::abs (v - lastParamValues[(size_t) i]) > 0.0005f)
         {
-            lastParamValues[(size_t) i] = v;
+            lastParamValues[(size_t) i] = v; ++nhChanged;
             showStatus (params[i]->getName (40).toUpperCase() + "   " + params[i]->getCurrentValueAsText());
             facadeChanged = true;
         }
+    }
+    if (nhChanged > 2)   // changement de preset (flèches, menu, A / B, MIDI) : le nom du preset, pas un réglage, ni étoile « modifié »
+    {
+        proc.presetDirty = nhDirty0;
+        if (nowS () - nhStatusT0 < 0.15) { status = nhStatus0; statusTime = nhStatusT0; }   // message voulu juste avant (A / B…)
+        else statusTime = -10.0;
     }
     if (facadeChanged) repaint();
     if (proc.meterMode.load() != lastMeter || proc.glowIdx.load() != lastGlow || proc.selectedBand.load() != lastBand)
