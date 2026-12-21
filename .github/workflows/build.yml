@@ -65,22 +65,16 @@ jobs:
         run: |
           (cd dist/CompMix-VST3-Windows && zip -r -q "$GITHUB_WORKSPACE/CompMix-VST3-Windows.zip" CompMix.vst3)
           ls -l *.zip
-      - name: Notice
-        run: |
-          # dernière notice du dossier docs/ (hors guide MIDI), publiée sous un nom fixe
-          N=$(ls docs/*.pdf 2>/dev/null | grep -vi midi | sort -V | tail -1 || true)
-          if [ -n "$N" ]; then cp "$N" CompMix-Notice.pdf; fi
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="v${{ steps.v.outputs.version }}"
           FILES="CompMix-VST3-Windows.zip"
-          [ -f CompMix-Notice.pdf ] && FILES="$FILES CompMix-Notice.pdf"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" $FILES --clobber
           else
-            gh release create "$TAG" $FILES --target "$GITHUB_SHA" --latest --title "CompMix $TAG" --notes "Installation : voir le README."
+            gh release create "$TAG" $FILES --target "$GITHUB_SHA" --latest --title "CompMix $TAG" --notes "Copier CompMix.vst3 dans C:\\Program Files\\Common Files\\VST3 (Windows) ou ~/Library/Audio/Plug-Ins/VST3 (macOS)."
           fi
 
   release-mac:
@@ -102,20 +96,14 @@ jobs:
           (cd dist/CompMix-VST3-Windows && zip -r -q "$GITHUB_WORKSPACE/CompMix-VST3-Windows.zip" CompMix.vst3)
           cp dist/CompMix-VST3-macOS/CompMix-VST3-macOS.zip .
           ls -l *.zip
-      - name: Notice
-        run: |
-          # dernière notice du dossier docs/ (hors guide MIDI), publiée sous un nom fixe
-          N=$(ls docs/*.pdf 2>/dev/null | grep -vi midi | sort -V | tail -1 || true)
-          if [ -n "$N" ]; then cp "$N" CompMix-Notice.pdf; fi
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="v${{ steps.v.outputs.version }}"
           FILES="CompMix-VST3-Windows.zip CompMix-VST3-macOS.zip"
-          [ -f CompMix-Notice.pdf ] && FILES="$FILES CompMix-Notice.pdf"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" $FILES --clobber
           else
-            gh release create "$TAG" $FILES --target "$GITHUB_SHA" --latest --title "CompMix $TAG" --notes "Installation : voir le README."
+            gh release create "$TAG" $FILES --target "$GITHUB_SHA" --latest --title "CompMix $TAG" --notes "Copier CompMix.vst3 dans C:\\Program Files\\Common Files\\VST3 (Windows) ou ~/Library/Audio/Plug-Ins/VST3 (macOS)."
           fi

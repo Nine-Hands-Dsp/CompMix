@@ -1,0 +1,99 @@
+{
+ "nom": "PreMix",
+ "graine": 1,
+ "couronne": {
+  "forme": "diamant",
+  "nombre": 120,
+  "profondeur": 0.55,
+  "rayon_ext": 398.0,
+  "rayon_int": 356.0,
+  "hauteur": 0.0,
+  "pente": 0.0,
+  "matiere": {
+   "couleur": "#18181e",
+   "finition": "mat",
+   "texture": "",
+   "texture_force": 0.0,
+   "texture_echelle": 40.0,
+   "texture_mode": "teinte",
+   "relief": 0.0,
+   "grain": 0.0,
+   "texture_contraste": 0.0,
+   "cercles": 0.0,
+   "finesse": 0.1,
+   "lobes": 0.0,
+   "nb_lobes": "2",
+   "nettete": 0.3
+  }
+ },
+ "bague": {
+  "type": "biseau",
+  "largeur": 71.0,
+  "matiere": {
+   "couleur": "#000000",
+   "finition": "satine",
+   "texture": "",
+   "texture_force": 0.5,
+   "texture_echelle": 300.0,
+   "texture_mode": "teinte",
+   "relief": 0.0,
+   "grain": 0.0,
+   "texture_contraste": 1.0,
+   "cercles": 0.55,
+   "finesse": 0.35,
+   "lobes": 0.85,
+   "nb_lobes": 2,
+   "nettete": 0.8
+  }
+ },
+ "centre": {
+  "type": "concave",
+  "tourne_avec": true,
+  "matiere": {
+   "couleur": "#1d1d22",
+   "finition": "metal_tourne",
+   "texture": "",
+   "texture_force": 1.0,
+   "texture_echelle": 1570.0,
+   "texture_mode": "teinte",
+   "relief": 0.0,
+   "grain": 0.0,
+   "texture_contraste": 0.0,
+   "cercles": 0.35000000000000003,
+   "finesse": 0.1,
+   "lobes": 0.66,
+   "nb_lobes": 2,
+   "nettete": 2.3
+  }
+ },
+ "indicateur": {
+  "type": "trait",
+  "couleur": "#ffffff",
+  "largeur": 14.0,
+  "r_ext": 275.0,
+  "r_int": 220.0,
+  "creux": true,
+  "finition": "plat"
+ },
+ "reflet": {
+  "lumiere": 0.13,
+  "ombre": 0.4,
+  "liseret": 0.3,
+  "brillance": 0.06
+ },
+ "ombre_portee": {
+  "active": false,
+  "opacite": 0.6,
+  "flou": 12.0
+ },
+ "douceur_reflets": 0.0,
+ "mode": "classique",
+ "zones": [],
+ "elements": {
+  "fond": "",
+  "couronne": "",
+  "reflet": "auto",
+  "dessus": "",
+  "indicateur": ""
+ }
+}

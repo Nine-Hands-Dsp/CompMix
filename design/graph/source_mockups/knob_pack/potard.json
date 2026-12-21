@@ -1,0 +1,48 @@
+{
+ "nom": "PreMix",
+ "taille": 800,
+ "lumiere": [
+  -0.5,
+  -0.5,
+  0.7071
+ ],
+ "angle_min": -135.0,
+ "angle_max": 135.0,
+ "images_filmstrip": 128,
+ "taille_image": 128,
+ "orientation": "verticale",
+ "pile": [
+  {
+   "fichier": "0_couronne.png",
+   "cle": "couronne",
+   "tourne": true,
+   "role": "couronne",
+   "masque": null,
+   "variante_sure": null
+  },
+  {
+   "fichier": "1_centre.png",
+   "cle": "centre",
+   "tourne": true,
+   "role": "centre",
+   "masque": null,
+   "variante_sure": null
+  },
+  {
+   "fichier": "2_reflet.png",
+   "cle": "reflet",
+   "tourne": false,
+   "role": "reflet",
+   "masque": null,
+   "variante_sure": null
+  },
+  {
+   "fichier": "3_indicateur.png",
+   "cle": "indicateur",
+   "tourne": true,
+   "role": "indicateur",
+   "masque": null,
+   "variante_sure": null
+  }
+ ]
+}

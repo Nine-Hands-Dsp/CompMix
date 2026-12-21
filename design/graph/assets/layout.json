@@ -1,0 +1,265 @@
+{
+ "canvas": {
+  "width": 3600,
+  "height": 1080
+ },
+ "order": [
+  {
+   "file": "Panel.png",
+   "x": 0,
+   "y": 0,
+   "w": 3600,
+   "h": 1080,
+   "note": "fond complet #212226, impressions, graduations, ombres des potards, découpes des boutons et des écrans"
+  }
+ ],
+ "knobs": [
+  {
+   "name": "PEAK_RED",
+   "cx": 1178.76,
+   "cy": 912.5,
+   "radius": 47.5,
+   "sprite": "Knob_95_Frames.png",
+   "sprite_x": 1131,
+   "sprite_y": 865,
+   "sprite_size": 95,
+   "frames": {
+    "count": 129,
+    "columns": 11,
+    "rows": 12,
+    "frame_size": 95,
+    "default_frame": 64,
+    "angle_min": -135,
+    "angle_max": 135,
+    "note": "image = round(valeur_normalisée*(count-1)) ; rien ne tourne en direct ; le reflet reste fixe (haut-gauche)"
+   },
+   "gauge": {
+    "track": "Gauge_K1_Track.png",
+    "values": "Gauge_K1_Values.png",
+    "frame_size": 120,
+    "x": 1118,
+    "y": 852,
+    "frames": 101,
+    "columns": 11,
+    "rows": 10,
+    "default_frame": 50,
+    "value_range": [
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "name": "GAIN",
+   "cx": 1586.64,
+   "cy": 912.5,
+   "radius": 47.5,
+   "sprite": "Knob_95_Frames.png",
+   "sprite_x": 1539,
+   "sprite_y": 865,
+   "sprite_size": 95,
+   "frames": {
+    "count": 129,
+    "columns": 11,
+    "rows": 12,
+    "frame_size": 95,
+    "default_frame": 64,
+    "angle_min": -135,
+    "angle_max": 135,
+    "note": "image = round(valeur_normalisée*(count-1)) ; rien ne tourne en direct ; le reflet reste fixe (haut-gauche)"
+   },
+   "gauge": {
+    "track": "Gauge_K2_Track.png",
+    "values": "Gauge_K2_Values.png",
+    "frame_size": 120,
+    "x": 1526,
+    "y": 852,
+    "frames": 101,
+    "columns": 11,
+    "rows": 10,
+    "default_frame": 50,
+    "value_range": [
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "name": "MIX",
+   "cx": 1994.51,
+   "cy": 912.5,
+   "radius": 47.5,
+   "sprite": "Knob_95_Frames.png",
+   "sprite_x": 1947,
+   "sprite_y": 865,
+   "sprite_size": 95,
+   "frames": {
+    "count": 129,
+    "columns": 11,
+    "rows": 12,
+    "frame_size": 95,
+    "default_frame": 64,
+    "angle_min": -135,
+    "angle_max": 135,
+    "note": "image = round(valeur_normalisée*(count-1)) ; rien ne tourne en direct ; le reflet reste fixe (haut-gauche)"
+   },
+   "gauge": {
+    "track": "Gauge_K3_Track.png",
+    "values": "Gauge_K3_Values.png",
+    "frame_size": 120,
+    "x": 1934,
+    "y": 852,
+    "frames": 101,
+    "columns": 11,
+    "rows": 10,
+    "default_frame": 50,
+    "value_range": [
+     0,
+     1
+    ]
+   }
+  }
+ ],
+ "buttons": [
+  {
+   "label": "COMP",
+   "name": "COMP",
+   "x": 2665,
+   "y": 876,
+   "w": 162,
+   "h": 88,
+   "face": {
+    "x": 2679.5,
+    "y": 890.0,
+    "w": 133,
+    "h": 60
+   },
+   "default": "On",
+   "off": "Btn_COMP_Off.png",
+   "on": "Btn_COMP_On.png",
+   "pressOff": "Btn_COMP_PressOff.png",
+   "pressOn": "Btn_COMP_PressOn.png"
+  },
+  {
+   "label": "LIMIT",
+   "name": "LIMIT",
+   "x": 2816,
+   "y": 876,
+   "w": 162,
+   "h": 88,
+   "face": {
+    "x": 2830.5,
+    "y": 890.0,
+    "w": 133,
+    "h": 60
+   },
+   "default": "Off",
+   "off": "Btn_LIMIT_Off.png",
+   "on": "Btn_LIMIT_On.png",
+   "pressOff": "Btn_LIMIT_PressOff.png",
+   "pressOn": "Btn_LIMIT_PressOn.png"
+  },
+  {
+   "label": "LIN",
+   "name": "LIN",
+   "x": 3118,
+   "y": 876,
+   "w": 162,
+   "h": 88,
+   "face": {
+    "x": 3132.5,
+    "y": 890.0,
+    "w": 133,
+    "h": 60
+   },
+   "default": "On",
+   "off": "Btn_LIN_Off.png",
+   "on": "Btn_LIN_On.png",
+   "pressOff": "Btn_LIN_PressOff.png",
+   "pressOn": "Btn_LIN_PressOn.png"
+  },
+  {
+   "label": "MIN",
+   "name": "MIN",
+   "x": 3269,
+   "y": 876,
+   "w": 162,
+   "h": 88,
+   "face": {
+    "x": 3283.5,
+    "y": 890.0,
+    "w": 133,
+    "h": 60
+   },
+   "default": "Off",
+   "off": "Btn_MIN_Off.png",
+   "on": "Btn_MIN_On.png",
+   "pressOff": "Btn_MIN_PressOff.png",
+   "pressOn": "Btn_MIN_PressOn.png"
+  }
+ ],
+ "screens": [
+  {
+   "name": "Big",
+   "x": 169,
+   "y": 74,
+   "w": 3262,
+   "h": 730,
+   "base": "Screen_Big_Base.png",
+   "glass": "Screen_Big_Glass.png",
+   "glass_in_display": false,
+   "display": {
+    "x": 200.5,
+    "y": 105.0,
+    "w": 3199.0,
+    "h": 667.0,
+    "note": "affichage du graphique : noir pur ; le reflet du verre n est PAS appliqué à l intérieur"
+   }
+  },
+  {
+   "name": "Small",
+   "x": 169,
+   "y": 854,
+   "w": 313,
+   "h": 165,
+   "base": "Screen_Small_Base.png",
+   "glass": "Screen_Small_Glass.png",
+   "glass_in_display": true,
+   "example_content": "Screen_Small_Example_Content.png",
+   "display": {
+    "x": 190.5,
+    "y": 875.0,
+    "w": 270.0,
+    "h": 122.0,
+    "note": "affichage des infos ; le reflet du verre est appliqué (bevel + affichage)"
+   }
+  }
+ ],
+ "stacking_order": [
+  "Panel",
+  "Screen_*_Base",
+  "(contenu dynamique de l écran : graphique / textes)",
+  "Screen_*_Glass",
+  "Knob frames",
+  "Gauge track",
+  "Gauge value frame",
+  "Btn_* (Off/On/PressOff/PressOn)"
+ ],
+ "light": "haut-gauche, 45°",
+ "background": "#212226",
+ "colors": {
+  "housing": "#212226",
+  "gauge": "#ffcc61",
+  "gauge_track": "#1c1c1c",
+  "btn_plastic": "#18181e",
+  "btn_text_off": "#9b9da0",
+  "btn_text_on": "#ffffff",
+  "screen_accent": "#ffcc61",
+  "screen_text": "#fafaff"
+ },
+ "fonts": {
+  "labels": "Orbitron-Bold 24 px",
+  "buttons": "Orbitron-Bold 20 px",
+  "small_screen": "Orbitron-Bold 24 / 18 / 20 px"
+ }
+}

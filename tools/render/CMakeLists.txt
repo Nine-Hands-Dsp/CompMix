@@ -8,10 +8,12 @@ file(STRINGS ${W}/CMakeLists.txt CM_PRJ REGEX "^project\\(CompMix VERSION")
 string(REGEX MATCH "[0-9]+\\.[0-9]+\\.[0-9]+" CM_VER "${CM_PRJ}")
 juce_add_binary_data(CompMixAssets SOURCES ${W}/logo/NineHandsLogoWhite.svg
   ${W}/fonts/Poppins-Regular.ttf ${W}/fonts/Poppins-Medium.ttf ${W}/fonts/Poppins-Bold.ttf)
+include(${W}/design/juce/CompMixAssets.cmake)
+include(${W}/design/graph/juce/GraphAssets.cmake)
 juce_add_console_app(CompMixRender PRODUCT_NAME "CompMixRender")
 target_sources(CompMixRender PRIVATE main.cpp ${W}/PluginProcessor.cpp ${W}/PluginEditor.cpp ${W}/WindowMinSize.cpp)
-target_include_directories(CompMixRender PRIVATE ${W})
+target_include_directories(CompMixRender PRIVATE ${W} ${W}/design/juce ${W}/design/graph/juce)
 target_compile_definitions(CompMixRender PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_ALSA=0 JUCE_JACK=0
   JUCE_USE_XRANDR=0 JUCE_USE_XINERAMA=0 JUCE_USE_XCURSOR=0 JUCE_USE_XSHM=0 JucePlugin_Name="CompMix" JucePlugin_VersionString="${CM_VER}"
   JucePlugin_Build_VST3=0 JUCE_STANDALONE_APPLICATION=1 JUCE_MODAL_LOOPS_PERMITTED=1)
-target_link_libraries(CompMixRender PRIVATE CompMixAssets juce::juce_audio_utils juce::juce_dsp juce::juce_recommended_config_flags)
+target_link_libraries(CompMixRender PRIVATE CompMixAssets CompMixDesignAssets CompMixGraphDesignAssets juce::juce_audio_utils juce::juce_dsp juce::juce_recommended_config_flags)
