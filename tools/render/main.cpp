@@ -237,6 +237,7 @@ int main()
         p.loadFactoryPreset (1);
         p.prepareToPlay (fs, 256);
         std::unique_ptr<CompMixEditor> ed (dynamic_cast<CompMixEditor*> (p.createEditor()));
+        ed->setVisible (true);
         auto feed = [&] (int frames)
         {
             std::mt19937 rng (3); std::normal_distribution<float> nd (0.0f, 1.0f);
@@ -256,14 +257,67 @@ int main()
                 ed->timerCallback();
             }
         };
-        auto quiet = [&] { ed->statusTime = -10; ed->statusAlpha = 0; };
+        auto quiet = [&] { ed->statusTime = -10; ed->statusAlpha = 0; ed->nameAlpha = 1; };
+        // images à la taille physique de la capture (fil de fond), comme dans le plugin
+        auto settle = [&] (float scale)
+        {
+            auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, scale);   // relève l'échelle physique
+            ed->resizeSettle = 1;
+            for (int i = 0; i < 600; ++i)
+            {
+                ed->timerCallback();
+                if (ed->skin != nullptr && ed->skin->complete && std::abs (ed->skin->f - ed->u() * ed->lastPf) < 1.0e-3f) break;
+                Thread::sleep (50);
+            }
+            std::cout << "images pretes : f = " << ed->skin->f << "\n";
+        };
+        const double t0 = Time::getMillisecondCounterHiRes();
+        settle (2.0f);
+        std::cout << "construction des images : " << (int) (Time::getMillisecondCounterHiRes() - t0) << " ms\n";
         feed (40); quiet(); feed (2); quiet();
         snap (*ed, "compmix_simple.png", 2.0f);
-        ed->showStatus ("PEAK REDUCTION   52.0"); ed->statusAlpha = 1.0f; snap (*ed, "compmix_status.png", 2.0f);
+        ed->showStatus ("PEAK REDUCTION   52.0"); snap (*ed, "compmix_status.png", 2.0f);
         p.loadFactoryPreset (10);
         feed (6); feed (40); quiet(); ed->timerCallback(); quiet();
+        settle (2.0f); feed (4); quiet();
         snap (*ed, "compmix_multi.png", 2.0f);
         p.setParam ("b2_solo", 1); ed->selectBand (1); feed (10); quiet(); snap (*ed, "compmix_solo.png", 2.0f);
+        p.setParam ("b2_solo", 0);
+        settle (1.0f); feed (4); quiet();
+        snap (*ed, "compmix_multi_1x.png", 1.0f);
+
+        // anti-scintillement : (a) VU et écrans identiques quel que soit l'état de la ligne d'état, (b) dessin partiel = dessin complet
+        auto meanOf = [] (const Image& im, Rectangle<int> r)
+        {
+            double s = 0; Image::BitmapData bd (const_cast<Image&> (im), Image::BitmapData::readOnly);
+            for (int y = r.getY(); y < r.getBottom(); ++y) for (int x = r.getX(); x < r.getRight(); ++x) { auto c = bd.getPixelColour (x, y); s += c.getRed() + c.getGreen() + c.getBlue(); }
+            return s / (3.0 * r.getWidth() * r.getHeight());
+        };
+        ed->showStatus ("GAIN   50.0");
+        for (float a : { 0.0f, 0.3f, 0.6f, 1.0f })
+        {
+            ed->statusAlpha = a; ed->nameAlpha = a > 0 ? 0.0f : 1.0f;
+            auto im = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
+            std::cout << "ligne d'etat " << a << " : VU " << String (meanOf (im, ed->vuArea().toNearestInt()), 3)
+                      << ", grand ecran " << String (meanOf (im, ed->bigDisplay().toNearestInt()), 3) << "\n";
+        }
+        {
+            quiet();
+            auto full = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
+            int diff = 0;
+            for (auto r : { ed->vuArea().toNearestInt(), ed->presetRect().toNearestInt().expanded (4), ed->bigDisplay().toNearestInt() })
+            {
+                auto part = ed->createComponentSnapshot (r, true, 1.0f);
+                for (int y = 0; y < r.getHeight(); ++y) for (int x = 0; x < r.getWidth(); ++x)
+                    if (part.getPixelAt (x, y) != full.getPixelAt (r.getX() + x, r.getY() + y)) { ++diff; std::cout << "  diff " << r.toString() << " @ " << x << "," << y << "\n"; }
+            }
+            std::cout << "dessin partiel / complet : " << diff << " pixels differents\n";
+        }
+        // changement de preset : nom, sans étoile ni ligne d'état
+        ed->prevNextPreset (1); ed->timerCallback();
+        std::cout << "apres fleche de preset : nom '" << p.presetName << "', etoile " << (int) p.presetDirty.load() << ", ligne d'etat " << ed->statusAlpha << "\n";
+        p.setParam ("gain", 60.0f); ed->timerCallback();
+        std::cout << "apres un reglage : etoile " << (int) p.presetDirty.load() << ", ligne d'etat " << ed->statusAlpha << "\n";
     }
     return 0;
 }

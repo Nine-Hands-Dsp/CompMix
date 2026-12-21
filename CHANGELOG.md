@@ -1,5 +1,15 @@
 # CompMix - historique des modifications
 
+## 1.1.0 (21 déc. 2026)
+- Nouvelle façade en images (design « CompMix » 3600 x 1080) : panneau, potards rendus image par image (129 positions, reflet fixe en haut à gauche), jauges ambre, boutons COMP / LIMIT, GR / +4 / +10, 4X et MULTI avec leur état appuyé, voyants POWER et MULTI avec halo dosé par Glow, VU-mètre à aiguille dessinée sur le cadran du design.
+- Le nom du preset et la ligne d'état s'affichent dans l'écran de presets du design (police Orbitron) ; la ligne d'état remplace le nom sans fondu croisé puis le nom revient.
+- Bouton MULTI : ouvre l'écran Graph sous la façade (la fenêtre double de hauteur) et le referme.
+- Écran Graph (design « Graph ») : grand écran avec spectre de sortie, réduction de gain de chaque bande et coupures glissables (double-clic = valeur par défaut) ; petit écran avec la bande choisie, sa plage et sa réduction ; potards PEAK RED. / GAIN / MIX de la bande ; boutons COMP / LIMIT de la bande et LIN / MIN (phase des coupures).
+- SOLO et BYPASS d'une bande : clic droit sur la bande (grand ou petit écran). Clic sur le petit écran : bande suivante.
+- Images préparées à la taille réelle de l'écran dans un fil de fond (bords nets à toutes les tailles, rien de lourd pendant le dessin) et partagées entre les fenêtres ouvertes.
+- Deux cibles de ressources distinctes (design/ et design/graph/), chacune dans son espace de noms, car Panel.png et les boutons COMP / LIMIT existent des deux côtés.
+- Un réglage fait apparaître l'étoile « modifié » à côté du nom du preset.
+
 ## 1.0.8 (20 déc. 2026)
 - Nom de fabricant « Nine Hands DSP » au lieu de « NINE HANDS | DSP » : REAPER range désormais le plugin dans le dossier « Nine Hands DSP » (il coupait l'ancien nom au « | » et affichait « NINE HANDS »). Les projets existants retrouvent le plugin normalement.
 

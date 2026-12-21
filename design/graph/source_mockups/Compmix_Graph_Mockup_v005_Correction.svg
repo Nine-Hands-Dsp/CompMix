@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3606.33 2450.15">
+  <defs>
+    <style>
+      .cls-1 {
+        fill: #fff;
+        font-size: 18px;
+      }
+
+      .cls-1, .cls-2, .cls-3 {
+        font-family: Orbitron-Bold, Orbitron;
+        font-variation-settings: 'wght' 700;
+        font-weight: 700;
+      }
+
+      .cls-4 {
+        fill: red;
+      }
+
+      .cls-4, .cls-5, .cls-6 {
+        stroke-width: 0px;
+      }
+
+      .cls-2 {
+        font-size: 20px;
+      }
+
+      .cls-2, .cls-3 {
+        fill: #f5d280;
+      }
+
+      .cls-3 {
+        font-size: 24px;
+      }
+
+      .cls-5 {
+        fill: #a8ff00;
+      }
+
+      .cls-6 {
+        fill: #ff1f1f;
+      }
+    </style>
+  </defs>
+  <g id="Layer_13" data-name="Layer 13">
+    <path class="cls-4" d="m466.83,2245.15v122s-270,0-270,0v-122h270m.05-10H196.78c-5.49,0-9.95,4.45-9.95,9.95v122.1c0,5.49,4.45,9.95,9.95,9.95h270.1c5.49,0,9.95-4.45,9.95-9.95v-122.1c0-5.49-4.45-9.95-9.95-9.95h0Z"/>
+    <path class="cls-5" d="m466.88,2235.15c5.49,0,9.95,4.45,9.95,9.95v122.1c0,5.49-4.45,9.95-9.95,9.95H196.78c-5.49,0-9.95-4.45-9.95-9.95v-122.1c0-5.49,4.45-9.95,9.95-9.95h270.1m0-3H196.78c-7.14,0-12.95,5.81-12.95,12.95v122.1c0,7.14,5.81,12.95,12.95,12.95h270.1c7.14,0,12.95-5.81,12.95-12.95v-122.1c0-7.14-5.81-12.95-12.95-12.95h0Z"/>
+    <text class="cls-3" transform="translate(271.49 2282.33)"><tspan x="0" y="0">HIGH MID</tspan></text>
+    <text class="cls-1" transform="translate(243.02 2311.64)"><tspan x="0" y="0">900 Hz - 5.2 kHz</tspan></text>
+    <text class="cls-2" transform="translate(289.66 2345.61)"><tspan x="0" y="0">-0.0 dB</tspan></text>
+  </g>
+  <g id="Cadre">
+    <path class="cls-6" d="m3596.33,1380.15v1060H16.33v-1060h3580m10-10H6.33v1080h3600v-1080h0Z"/>
+  </g>
+</svg>

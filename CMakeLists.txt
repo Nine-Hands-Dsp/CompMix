@@ -6,7 +6,7 @@ if(APPLE)
   set(CMAKE_OSX_DEPLOYMENT_TARGET "10.13" CACHE STRING "" FORCE)
 endif()
 
-project(CompMix VERSION 1.0.8)
+project(CompMix VERSION 1.1.0)
 
 # JUCE 8.0.15 :
 #  1) dossier indique avec -DJUCE_DIR=...            (copie locale)
@@ -31,10 +31,16 @@ juce_add_binary_data(CompMixAssets SOURCES
   logo/NineHandsLogoWhite.svg
   fonts/Poppins-Regular.ttf fonts/Poppins-Medium.ttf fonts/Poppins-Bold.ttf)
 
+# Design de la façade (design/) et de l'écran Graph (design/graph/) : deux cibles de ressources distinctes,
+# chacune dans son propre espace de noms (Panel.png, Btn_COMP_*.png et Btn_LIMIT_*.png existent des deux côtés)
+include(design/juce/CompMixAssets.cmake)
+include(design/graph/juce/GraphAssets.cmake)
+
 juce_add_plugin(CompMix
   COMPANY_NAME "Nine Hands DSP"
   PLUGIN_MANUFACTURER_CODE Wiga
   PLUGIN_CODE WgCm
+  VERSION ${PROJECT_VERSION}
   FORMATS VST3
   VST3_CATEGORIES Fx Dynamics
   IS_SYNTH FALSE
@@ -45,6 +51,7 @@ juce_add_plugin(CompMix
   COPY_PLUGIN_AFTER_BUILD FALSE)
 
 target_sources(CompMix PRIVATE PluginProcessor.cpp PluginEditor.cpp)
+target_include_directories(CompMix PRIVATE design/juce design/graph/juce)
 
 # verrou de taille de la fenetre du DAW (jamais sous 60 %, jamais au-dela de 150 %)
 if(APPLE)
@@ -66,6 +73,8 @@ target_compile_definitions(CompMix PUBLIC
 target_link_libraries(CompMix
   PRIVATE
     CompMixAssets
+    CompMixDesignAssets
+    CompMixGraphDesignAssets
     juce::juce_audio_utils
     juce::juce_dsp
   PUBLIC

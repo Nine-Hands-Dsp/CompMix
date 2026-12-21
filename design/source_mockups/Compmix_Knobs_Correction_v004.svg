@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3606.33 2699.96">
+  <defs>
+    <style>
+      .cls-1 {
+        fill: #fff;
+        font-family: Orbitron-Bold, Orbitron;
+        font-size: 24px;
+        font-variation-settings: 'wght' 700;
+        font-weight: 700;
+      }
+
+      .cls-2 {
+        fill: #dd2828;
+      }
+
+      .cls-2, .cls-3 {
+        stroke-width: 0px;
+      }
+
+      .cls-3 {
+        fill: #ff1f1f;
+      }
+    </style>
+  </defs>
+  <g id="Knobs_Correction">
+    <circle class="cls-2" cx="2531.33" cy="1735.61" r="95"/>
+    <circle class="cls-2" cx="2531.33" cy="2037.06" r="95"/>
+  </g>
+  <g id="Texts_Correction">
+    <text class="cls-1" transform="translate(2507.88 1878.47)"><tspan x="0" y="0">MIX</tspan></text>
+    <text class="cls-1" transform="translate(2473.81 2179.97)"><tspan x="0" y="0">OUTPUT</tspan></text>
+  </g>
+  <g id="Cadre">
+    <path class="cls-3" d="m3596.33,1380.15v1060H16.33v-1060h3580m10-10H6.33v1080h3600v-1080h0Z"/>
+  </g>
+</svg>
