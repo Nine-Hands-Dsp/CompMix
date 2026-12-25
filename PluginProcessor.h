@@ -71,7 +71,7 @@ public:
     std::atomic<bool> keyConnected { false };   // entrée sidechain externe branchée par l'hôte
 
     //------------------------------------------------------------------ réglages d'interface (enregistrés avec le projet)
-    NineHandsSize::OwnSize ownSize;          // taille choisie pour cette fenêtre, enregistrée avec le projet
+    NineHandsSize::OwnSize ownSize;          // taille choisie pour cette fenêtre, le temps de la session
     std::atomic<int> glowIdx { 3 };       // 25 / 50 / 75 / 100 %
     std::atomic<int> meterMode { 0 };     // GR / +4 / +10
     std::atomic<int> selectedBand { 0 };
