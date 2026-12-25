@@ -50,8 +50,8 @@ Analyzer::Analyzer()
 {
     freqs.resize (kPts);
     for (int i = 0; i < kPts; ++i) freqs[(size_t) i] = (float) (20.0 * std::pow (1000.0, (double) i / (kPts - 1)));
-    ring.assign (kFftSize, 0.0f); fftBuf.assign (kFftSize * 2, 0.0f); scratch.assign (4096, 0.0f);
-    spec.assign (kPts, -120.0f);
+    ring.assign (kFftSize, 0.0f); preRing.assign (kFftSize, 0.0f); fftBuf.assign (kFftSize * 2, 0.0f); scratch.assign (4096, 0.0f);
+    spec.assign (kPts, -120.0f); preSpec.assign (kPts, -120.0f);
 }
 
 void Analyzer::pull (CompMixProcessor& p)
@@ -62,6 +62,12 @@ void Analyzer::pull (CompMixProcessor& p)
         if (got <= 0) break;
         for (int i = 0; i < got; ++i) { ring[(size_t) ringPos] = scratch[(size_t) i]; ringPos = (ringPos + 1) % kFftSize; }
     }
+    for (;;)
+    {
+        const int got = p.preFifo.pull (scratch.data(), (int) scratch.size());
+        if (got <= 0) break;
+        for (int i = 0; i < got; ++i) { preRing[(size_t) preRingPos] = scratch[(size_t) i]; preRingPos = (preRingPos + 1) % kFftSize; }
+    }
     for (int b = 0; b < CompMixProcessor::kBands; ++b)
     {
         const float t = p.bandGrDb[b].load();
@@ -71,7 +77,13 @@ void Analyzer::pull (CompMixProcessor& p)
 
 void Analyzer::compute (double fs)
 {
-    for (int i = 0; i < kFftSize; ++i) fftBuf[(size_t) i] = ring[(size_t) ((ringPos + i) % kFftSize)];
+    spectrum (ring, ringPos, spec, fs);
+    spectrum (preRing, preRingPos, preSpec, fs);
+}
+
+void Analyzer::spectrum (const std::vector<float>& r, int pos, std::vector<float>& outSpec, double fs)
+{
+    for (int i = 0; i < kFftSize; ++i) fftBuf[(size_t) i] = r[(size_t) ((pos + i) % kFftSize)];
     std::fill (fftBuf.begin() + kFftSize, fftBuf.end(), 0.0f);
     window.multiplyWithWindowingTable (fftBuf.data(), (size_t) kFftSize);
     fft.performFrequencyOnlyForwardTransform (fftBuf.data(), true);
@@ -89,7 +101,7 @@ void Analyzer::compute (double fs)
         }
         else for (int k = jmax (0, (int) b0); k <= jmin (kFftSize / 2 - 1, (int) b1); ++k) m = jmax (m, fftBuf[(size_t) k]);
         const float db = Decibels::gainToDecibels (m * norm, -150.0f) + 4.5f * (float) std::log2 (f / 1000.0);
-        auto& o = spec[(size_t) i];
+        auto& o = outSpec[(size_t) i];
         o += (db - o) * (db > o ? 0.6f : 0.16f);
     }
 }
@@ -113,6 +125,7 @@ CompMixEditor::CompMixEditor (CompMixProcessor& p) : AudioProcessorEditor (p), p
     powerLed = proc.pPower->load() > 0.5f ? 1.0f : 0.0f;
     multiLed = shownMulti ? 1.0f : 0.0f;
     lastName = proc.presetName; lastDirty = proc.presetDirty.load();
+    lastSerial = proc.presetSerial.load();
 
     setResizable (true, true);
     const int idx = nhsize::openIndex ("CompMix", proc.uiSizeIdx.load(), 3);   // taille de l'instance, sinon taille par défaut choisie
@@ -516,19 +529,21 @@ void CompMixEditor::paintBigScreen (Graphics& g, Rectangle<float> p)
     }
     // spectre (sortie)
     {
+        // avant traitement : surface pleine ; après : trait (on voit ce que la compression retire)
         Path fill, line;
         const float y0 = yGr (0.0) + 8 * k, y1 = bottom - 6 * k;
         auto yS = [&] (float db) { return jlimit (y0, y1, y1 - (db + 100.0f) / 100.0f * (y1 - y0)); };
         for (int i = 0; i < Analyzer::kPts; ++i)
         {
-            const float X = xOf (analyzer.freqs[(size_t) i]), Y = yS (analyzer.spec[(size_t) i]);
+            const float X = xOf (analyzer.freqs[(size_t) i]);
+            const float Yp = yS (analyzer.preSpec[(size_t) i]), Y = yS (analyzer.spec[(size_t) i]);
             if (i == 0) { line.startNewSubPath (X, Y); fill.startNewSubPath (X, y1); }
-            line.lineTo (X, Y); fill.lineTo (X, Y);
+            line.lineTo (X, Y); fill.lineTo (X, Yp);
         }
-        fill.lineTo (xOf (20000.0), y1); fill.closeSubPath();
-        g.setColour (Colours::white.withAlpha (0.06f));
+        fill.lineTo (xOf (analyzer.freqs.back()), y1); fill.closeSubPath();
+        g.setColour (Colours::white.withAlpha (0.075f));
         g.fillPath (fill);
-        g.setColour (Colours::white.withAlpha (0.30f));
+        g.setColour (Colours::white.withAlpha (0.34f));
         g.strokePath (line, PathStrokeType (2.4f * k));
     }
     // bandes : réduction de gain qui descend du haut
@@ -546,7 +561,7 @@ void CompMixEditor::paintBigScreen (Graphics& g, Rectangle<float> p)
         const float a = edges[b] + 4 * k, z = edges[b + 1] - 4 * k;
         const float top = yGr (0.0), bot = yGr (-jmin (24.0f, analyzer.bandGr[b]));
         const Colour c = byp || muted ? Colour (0xff55575c) : cAmber;
-        if (isSel) { g.setColour (cAmber.withAlpha (0.05f)); g.fillRect (Rectangle<float> (a, p.getY(), z - a, p.getHeight())); }
+        if (isSel || b == hoverBand) { g.setColour (cAmber.withAlpha (isSel ? 0.05f : 0.025f)); g.fillRect (Rectangle<float> (a, p.getY(), z - a, p.getHeight())); }
         g.setColour (c.withAlpha ((isSel ? 0.30f : 0.15f) * (0.6f + 0.4f * glow())));
         g.fillRect (Rectangle<float>::leftTopRightBottom (a, top, z, jmax (top + 1.0f, bot)));
         g.setColour (c.withAlpha (isSel ? 1.0f : 0.7f));
@@ -558,6 +573,12 @@ void CompMixEditor::paintBigScreen (Graphics& g, Rectangle<float> p)
         g.setColour (solo ? cWhite : cGrey);
         const String st = byp ? String ("BYPASS") : muted ? String ("MUTED") : (solo ? String ("SOLO   ") : String()) + String (-analyzer.bandGr[b], 1) + " dB";
         g.drawText (st, Rectangle<float> (a, p.getY() + 60 * k, z - a, 30 * k), Justification::centred, false);
+        const float pr = proc.band[b].pr->load();
+        if (std::abs (pr) > 0.05f && ! byp && ! muted)            // décalage de PEAK RED. de la bande (glisser verticalement)
+        {
+            g.setColour (cDim);
+            g.drawText ("Peak " + String (pr > 0 ? "+" : "") + String (pr, 1) + " dB", Rectangle<float> (a, p.getY() + 94 * k, z - a, 28 * k), Justification::centred, false);
+        }
     }
     // coupures (glissables)
     const float hy = p.getBottom() - p.getHeight() * 0.155f;
@@ -616,15 +637,16 @@ void CompMixEditor::mouseMove (const MouseEvent& e)
         if (presetBefore || h.kind == kPresetPrev || h.kind == kPresetNext) repaint (presetRect().expanded (4).toNearestInt());
     }
     const int hh = h.kind == kGraphScreen ? handleAt (e.position) : -1;
-    if (hh != hoverHandle) { hoverHandle = hh; repaint (bigDisplay().toNearestInt()); }
-    setMouseCursor (hh >= 0 ? MouseCursor::LeftRightResizeCursor : MouseCursor::NormalCursor);
+    const int hb = h.kind == kGraphScreen && hh < 0 ? bandAt (e.position) : -1;
+    if (hh != hoverHandle || hb != hoverBand) { hoverHandle = hh; hoverBand = hb; repaint (bigDisplay().toNearestInt()); }
+    setMouseCursor (hh >= 0 ? MouseCursor::LeftRightResizeCursor : hb >= 0 ? MouseCursor::UpDownResizeCursor : MouseCursor::NormalCursor);
 }
 
 void CompMixEditor::mouseExit (const MouseEvent&)
 {
     if (hoverHit.kind == kPresetPrev || hoverHit.kind == kPresetNext) repaint (presetRect().expanded (4).toNearestInt());
     hoverHit = {};
-    if (hoverHandle >= 0) { hoverHandle = -1; repaint (bigDisplay().toNearestInt()); }
+    if (hoverHandle >= 0 || hoverBand >= 0) { hoverHandle = -1; hoverBand = -1; repaint (bigDisplay().toNearestInt()); }
 }
 
 void CompMixEditor::toggleParam (const char* id)
@@ -696,6 +718,11 @@ void CompMixEditor::mouseDown (const MouseEvent& e)
     switch (h.kind)
     {
         case kKnob: case kGraphKnob:
+            if (auto* prm = paramFor (h); prm != nullptr && (e.mods.isCommandDown() || e.mods.isAltDown()))
+            {
+                prm->beginChangeGesture(); prm->setValueNotifyingHost (prm->getDefaultValue()); prm->endChangeGesture();   // Ctrl / Alt + clic : valeur par défaut
+                return;
+            }
             if (auto* prm = paramFor (h))
             {
                 dragHit = h; dragging = true; dragStart = prm->getValue();
@@ -723,7 +750,17 @@ void CompMixEditor::mouseDown (const MouseEvent& e)
                 return;
             }
             const int b = bandAt (e.position);
-            if (b >= 0) selectBand (b);
+            if (b >= 0)
+            {
+                selectBand (b);
+                // glisser verticalement dans la bande : PEAK RED. de la bande (vers le bas = plus de compression)
+                if (auto* prm = proc.apvts.getParameter (CompMixProcessor::bandId (b, "pr")))
+                {
+                    dragBand = b; dragStart = prm->getValue();
+                    dragAtt = std::make_unique<ParameterAttachment> (*prm, [] (float) {});
+                    dragAtt->beginGesture();
+                }
+            }
             return;
         }
         case kSmallScreen: selectBand ((proc.selectedBand.load() + 1) % CompMixProcessor::kBands); return;
@@ -747,6 +784,16 @@ void CompMixEditor::mouseDrag (const MouseEvent& e)
     {
         const bool in = hitAt (e.position).kind == pressHit.kind && hitAt (e.position).index == pressHit.index;
         if (in != pressInside) { pressInside = in; repaint (buttonArea (pressHit)); }
+        return;
+    }
+    if (dragBand >= 0 && dragAtt != nullptr)
+    {
+        if (auto* prm = proc.apvts.getParameter (CompMixProcessor::bandId (dragBand, "pr")))
+        {
+            const float k = e.mods.isShiftDown() ? 0.0006f : 0.003f;
+            const float v = jlimit (0.0f, 1.0f, dragStart + (float) e.getDistanceFromDragStartY() * k / jmax (0.6f, sc()));
+            dragAtt->setValueAsPartOfGesture (prm->convertFrom0to1 (v));
+        }
         return;
     }
     if (dragHandle >= 0)
@@ -784,6 +831,12 @@ void CompMixEditor::mouseUp (const MouseEvent& e)
         if (auto* p = proc.apvts.getParameter ("xo" + String (dragHandle + 1))) p->endChangeGesture();
         dragHandle = -1;
     }
+    if (dragBand >= 0)
+    {
+        if (dragAtt != nullptr) dragAtt->endGesture();
+        dragAtt.reset();
+        dragBand = -1;
+    }
 }
 
 void CompMixEditor::mouseDoubleClick (const MouseEvent& e)
@@ -799,15 +852,22 @@ void CompMixEditor::mouseDoubleClick (const MouseEvent& e)
     {
         const int hd = handleAt (e.position);
         if (hd >= 0)
+        {
             if (auto* p = proc.apvts.getParameter ("xo" + String (hd + 1))) { p->beginChangeGesture(); p->setValueNotifyingHost (p->getDefaultValue()); p->endChangeGesture(); }
+        }
+        else if (const int b = bandAt (e.position); b >= 0)
+            if (auto* p = proc.apvts.getParameter (CompMixProcessor::bandId (b, "pr"))) { p->beginChangeGesture(); p->setValueNotifyingHost (p->getDefaultValue()); p->endChangeGesture(); }
     }
 }
 
 void CompMixEditor::mouseWheelMove (const MouseEvent& e, const MouseWheelDetails& w)
 {
     const auto h = hitAt (e.position);
-    if (h.kind != kKnob && h.kind != kGraphKnob) return;
-    if (auto* prm = paramFor (h))
+    RangedAudioParameter* target = nullptr;
+    if (h.kind == kKnob || h.kind == kGraphKnob) target = paramFor (h);
+    else if (h.kind == kGraphScreen && handleAt (e.position) < 0)
+        if (const int b = bandAt (e.position); b >= 0) target = proc.apvts.getParameter (CompMixProcessor::bandId (b, "pr"));   // molette sur une bande : PEAK RED. de la bande
+    if (auto* prm = target)
     {
         const float step = (e.mods.isShiftDown() ? 0.01f : 0.04f) * (w.deltaY >= 0 ? 1.0f : -1.0f) * jmin (1.0f, std::abs (w.deltaY) * 4.0f);
         prm->beginChangeGesture();
@@ -961,6 +1021,9 @@ PopupMenu CompMixEditor::buildContextMenu()
     static const char* mt[3] = { "Gain reduction", "Output +4", "Output +10" };
     for (int i = 0; i < 3; ++i) meter.addItem (120 + i, mt[i], true, proc.meterMode.load() == i);
     settings.addSubMenu ("Meter", meter);
+    settings.addSeparator();
+    settings.addItem (102, proc.keyConnected.load() ? String ("External sidechain") : String ("External sidechain  (connect the sidechain input)"),
+                      true, proc.pExt->load() > 0.5f);
     m.addSubMenu ("Settings", settings);
     m.addSeparator();
     midi.addSectionHeader ("MIDI LEARN");
@@ -974,6 +1037,8 @@ PopupMenu CompMixEditor::buildContextMenu()
     midi.addSeparator();
     midi.addItem (250, "Cancel MIDI learn", proc.learnParam.load() >= 0);
     midi.addItem (251, "Clear all MIDI assignments");
+    midi.addSeparator();
+    midi.addItem (252, "Program Change = factory presets", false, false);
     m.addSubMenu ("MIDI", midi);
     m.addSeparator();
     static const char* sz[3] = { "60 %", "75 %", "100 %" };
@@ -1006,6 +1071,7 @@ void CompMixEditor::handleMainMenu (int r)
     else if (r == 91) savePreset();
     else if (r == 100) toggleParam ("os");
     else if (r == 101) toggleParam ("multi");
+    else if (r == 102) toggleParam ("extsc");
     else if (r == 110 || r == 111) setParamValue ("phase", (float) (r - 110));
     else if (r >= 120 && r < 123) proc.meterMode = r - 120;
     else if (r >= 200 && r < 209) proc.learnParam = proc.paramIndexOf (ids[r - 200]);
@@ -1103,22 +1169,27 @@ void CompMixEditor::timerCallback()
     // réglages qui bougent (souris, automation, MIDI) -> ligne d'état
     auto& params = proc.getParameters();
     bool changed = false;
-    const String st0 = status; const double stT0 = statusTime; const bool dirty0 = proc.presetDirty.load(); int nChanged = 0;
+    const String st0 = status; const double stT0 = statusTime; int nChanged = 0;
     for (int i = 0; i < params.size() && i < (int) lastParamValues.size(); ++i)
     {
         const float v = params[i]->getValue();
         if (std::abs (v - lastParamValues[(size_t) i]) > 0.0005f)
         {
             lastParamValues[(size_t) i] = v; ++nChanged;
-            showStatus (params[i]->getName (40).toUpperCase() + "   " + params[i]->getCurrentValueAsText());
+            showStatus (params[i]->getName (40) + "   " + params[i]->getCurrentValueAsText());
             changed = true;
         }
     }
-    if (nChanged > 2)   // changement de preset : le nom du nouveau preset tout de suite, ni ligne d'état ni étoile
+    const int serial = proc.presetSerial.load();
+    if (serial != lastSerial)   // preset chargé (flèches, menu, fichier, Program Change) : son nom tout de suite, ni ligne d'état ni étoile
     {
-        proc.presetDirty = dirty0;
-        if (t - stT0 < 0.15) { status = st0; statusTime = stT0; }
-        else { statusTime = -10.0; statusAlpha = 0.0f; nameAlpha = 1.0f; }
+        lastSerial = serial;
+        proc.presetDirty = false;
+        if (nChanged > 0)
+        {
+            if (t - stT0 < 0.15 && st0.isNotEmpty()) { status = st0; statusTime = stT0; }
+            else { statusTime = -10.0; statusAlpha = 0.0f; nameAlpha = 1.0f; }
+        }
     }
     else if (nChanged > 0) proc.presetDirty = true;      // un réglage : ligne d'état + étoile « modifié »
     if (changed) repaint();

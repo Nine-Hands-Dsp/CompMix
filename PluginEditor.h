@@ -25,8 +25,9 @@ namespace CmUi
         static constexpr int kPts = 360, kFftOrder = 12, kFftSize = 1 << kFftOrder;
         dsp::FFT fft { kFftOrder };
         dsp::WindowingFunction<float> window { (size_t) kFftSize, dsp::WindowingFunction<float>::blackmanHarris };
-        std::vector<float> ring, fftBuf, spec, freqs, scratch;
-        int ringPos = 0;
+        std::vector<float> ring, preRing, fftBuf, spec, preSpec, freqs, scratch;
+        int ringPos = 0, preRingPos = 0;
+        void spectrum (const std::vector<float>& r, int pos, std::vector<float>& out, double fs);
         float bandGr[CompMixProcessor::kBands] {};
     };
 }
@@ -135,7 +136,7 @@ private:
     Hit dragHit, pressHit, hoverHit;
     float dragStart = 0.0f;
     bool dragging = false, pressInside = false;
-    int dragHandle = -1, hoverHandle = -1;
+    int dragHandle = -1, hoverHandle = -1, hoverBand = -1, dragBand = -1;
     std::unique_ptr<juce::ParameterAttachment> dragAtt;
 
     void* lastPeer = nullptr;
@@ -146,7 +147,7 @@ private:
     bool shownMulti = false;
     float vuDb = -20.0f, drawnVu = 1.0e9f, powerLed = 1.0f, multiLed = 0.0f;
     std::vector<float> lastParamValues;
-    int lastMeter = -1, lastGlow = -1, lastBand = -1;
+    int lastMeter = -1, lastGlow = -1, lastBand = -1, lastSerial = -1;
     juce::String lastName;
     bool lastDirty = false;
 

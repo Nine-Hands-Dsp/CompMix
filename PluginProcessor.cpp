@@ -54,13 +54,15 @@ AudioProcessorValueTreeState::ParameterLayout CompMixProcessor::createLayout()
         add (std::make_unique<B> (ParameterID { bandId (b, "solo"), 1 }, p + "Solo", false, AudioParameterBoolAttributes().withStringFromValueFunction (onOff)));
         add (std::make_unique<B> (ParameterID { bandId (b, "bypass"), 1 }, p + "Bypass", false, AudioParameterBoolAttributes().withStringFromValueFunction (onOff)));
     }
+    add (std::make_unique<B> (ParameterID { "extsc", 1 }, "External Sidechain", false, AudioParameterBoolAttributes().withStringFromValueFunction (onOff)));
     return l;
 }
 
 //==============================================================================
 CompMixProcessor::CompMixProcessor()
     : AudioProcessor (BusesProperties().withInput ("Input", AudioChannelSet::stereo(), true)
-                                       .withOutput ("Output", AudioChannelSet::stereo(), true)),
+                                       .withOutput ("Output", AudioChannelSet::stereo(), true)
+                                       .withInput ("Sidechain", AudioChannelSet::stereo(), false)),
       apvts (*this, nullptr, "COMPMIX", createLayout())
 {
     pPower = apvts.getRawParameterValue ("power");
@@ -77,6 +79,7 @@ CompMixProcessor::CompMixProcessor()
     pXo[0] = apvts.getRawParameterValue ("xo1");
     pXo[1] = apvts.getRawParameterValue ("xo2");
     pXo[2] = apvts.getRawParameterValue ("xo3");
+    pExt   = apvts.getRawParameterValue ("extsc");
     for (int b = 0; b < kBands; ++b)
     {
         band[b].pr     = apvts.getRawParameterValue (bandId (b, "pr"));
@@ -100,7 +103,13 @@ bool CompMixProcessor::isBusesLayoutSupported (const BusesLayout& l) const
 {
     const auto in = l.getMainInputChannelSet(), out = l.getMainOutputChannelSet();
     if (in != out) return false;
-    return out == AudioChannelSet::mono() || out == AudioChannelSet::stereo();
+    if (out != AudioChannelSet::mono() && out != AudioChannelSet::stereo()) return false;
+    if (l.inputBuses.size() > 1)                                  // sidechain : coupé, mono ou stéréo
+    {
+        const auto sc = l.getChannelSet (true, 1);
+        if (! sc.isDisabled() && sc != AudioChannelSet::mono() && sc != AudioChannelSet::stereo()) return false;
+    }
+    return true;
 }
 
 std::array<float, 3> CompMixProcessor::crossovers() const
@@ -151,6 +160,7 @@ void CompMixProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     dryDelay.setSize (2, firLen + osLatency + maxBlock * 2 + 16); dryDelay.clear(); dryPos = 0;
     dryBuf.setSize (2, maxBlock * 2);
     wetBuf.setSize (2, maxBlock * 2);
+    keyBuf.setSize (2, maxBlock * 2); keyBuf.clear();
     monoTmp.assign ((size_t) maxBlock * 2, 0.0f);
 
     sGain = Decibels::decibelsToGain (cm::gainDb (pGain->load()));
@@ -224,10 +234,10 @@ int CompMixProcessor::Fifo::pull (float* dst, int n)
 void CompMixProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& midi)
 {
     ScopedNoDenormals noDenormals;
-    const int numCh = jmin (2, buffer.getNumChannels());
+    const int mainCh = jmin (getMainBusNumInputChannels(), getMainBusNumOutputChannels(), buffer.getNumChannels());
+    const int numCh = jmin (2, mainCh);
     const int n = buffer.getNumSamples();
-    for (int c = numCh; c < buffer.getNumChannels(); ++c) buffer.clear (c, 0, n);
-    if (n == 0 || numCh == 0) return;
+    if (n == 0 || numCh == 0) { buffer.clear(); return; }
     if (n > maxBlock)                                         // bloc plus grand qu'annoncé : découpé, jamais d'allocation
     {
         for (int s0 = 0; s0 < n; s0 += maxBlock)
@@ -242,6 +252,7 @@ void CompMixProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& mid
     for (const auto meta : midi)
     {
         const auto m = meta.getMessage();
+        if (m.isProgramChange()) { pendingProgram = m.getProgramChangeNumber(); continue; }   // preset d'usine, appliqué par le timer
         if (! m.isController()) continue;
         const int cc = m.getControllerNumber(), v = m.getControllerValue();
         const int lp = learnParam.load();
@@ -286,6 +297,23 @@ void CompMixProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& mid
     float* out[2] = { buffer.getWritePointer (0), buffer.getWritePointer (numCh > 1 ? 1 : 0) };
     const float* inR = buffer.getReadPointer (numCh > 1 ? 1 : 0);
     for (int i = 0; i < n; ++i) { dryBuf.setSample (0, i, out[0][i]); dryBuf.setSample (1, i, inR[i]); }
+    for (int i = 0; i < n; ++i) monoTmp[(size_t) i] = 0.5f * (out[0][i] + inR[i]);
+    preFifo.push (monoTmp.data(), n);
+
+    // sidechain externe (mode simple) : la cellule écoute la clé au lieu de sa propre sortie
+    bool useKey = false;
+    if (getBusCount (true) > 1 && getBus (true, 1) != nullptr && getBus (true, 1)->isEnabled())
+    {
+        auto key = getBusBuffer (buffer, true, 1);
+        const int kc = key.getNumChannels();
+        keyConnected = kc > 0;
+        if (kc > 0 && pExt->load() > 0.5f)
+        {
+            useKey = true;
+            for (int ch = 0; ch < 2; ++ch) keyBuf.copyFrom (ch, 0, key, jmin (ch, kc - 1), 0, n);
+        }
+    }
+    else keyConnected = false;
 
     //-------------------------------------------------------------- détecteurs
     const float hpf = pHpf->load(), hf = pHf->load();
@@ -319,7 +347,8 @@ void CompMixProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& mid
             {
                 const double y = in[ch][i] * singleGain;
                 wo[ch][i] = (float) y;
-                sc = jmax (sc, std::abs (scHf[0].process (scHpf[0][0].process (y, ch), ch)));
+                const double det = useKey ? (double) keyBuf.getSample (ch, i) : y;   // clé externe ou contre-réaction
+                sc = jmax (sc, std::abs (scHf[0].process (scHpf[0][0].process (det, ch), ch)));
             }
             singleGain = single.process (sPeak * sc, limit);
             minGain = jmin (minGain, singleGain);
@@ -407,7 +436,7 @@ void CompMixProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& mid
                 {
                     const double x = bandBuf[b].getSample (ch, i);
                     y[ch] = x * cellGain[b];
-                    sc = jmax (sc, std::abs (scHf[b].process (scHpf[b][0].process (y[ch], ch), ch)));
+                    sc = jmax (sc, std::abs (y[ch]));       // chaque bande écoute sa propre sortie (filtres du détecteur réservés au mode simple)
                     const double m = sBandMix[b];
                     const double o = x * (1.0 - m) + y[ch] * m * sBandMakeup[b];
                     sum[ch] += o * sBandOn[b];
@@ -477,6 +506,8 @@ void CompMixProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& mid
 //==============================================================================
 void CompMixProcessor::timerCallback()
 {
+    const int prog = pendingProgram.exchange (-1);
+    if (prog >= 0 && prog < (int) factoryPresets().size()) loadFactoryPreset (prog);
     auto& params = getParameters();
     for (int i = 0; i < params.size() && i < kMaxParams; ++i)
         if (pendingSet[i].exchange (false))
@@ -558,13 +589,18 @@ void CompMixProcessor::setCurrentProgram (int i) { if (isPositiveAndBelow (i, ge
 void CompMixProcessor::loadFactoryPreset (int index)
 {
     const auto& fp = factoryPresets()[(size_t) jlimit (0, (int) factoryPresets().size() - 1, index)];
+    ++presetSerial;                     // avant les valeurs : l'interface ne prend pas le changement pour un réglage
+    // chaque réglage va directement à sa valeur finale (valeur du preset, sinon défaut) : aucun état intermédiaire
     for (auto* p : getParameters())
         if (auto* wp = dynamic_cast<AudioProcessorParameterWithID*> (p))
-            if (wp->paramID != "power" && wp->paramID != "os")
-            {
-                p->beginChangeGesture(); p->setValueNotifyingHost (p->getDefaultValue()); p->endChangeGesture();
-            }
-    for (const auto& v : fp.values) setParam (v.first, v.second);
+        {
+            if (wp->paramID == "power" || wp->paramID == "os" || wp->paramID == "extsc") continue;
+            float v = p->getDefaultValue();
+            if (auto* rp = dynamic_cast<RangedAudioParameter*> (p))
+                for (const auto& kv : fp.values)
+                    if (wp->paramID == kv.first) v = rp->convertTo0to1 (kv.second);
+            if (std::abs (p->getValue() - v) > 1.0e-6f) { p->beginChangeGesture(); p->setValueNotifyingHost (v); p->endChangeGesture(); }
+        }
     currentPreset = index;
     presetName = fp.name;
     presetDirty = false;
@@ -582,10 +618,13 @@ ValueTree CompMixProcessor::savePresetTree() const
 
 void CompMixProcessor::loadPresetTree (const ValueTree& t, const String& name)
 {
+    ++presetSerial;
     for (auto* p : getParameters())
         if (auto* wp = dynamic_cast<AudioProcessorParameterWithID*> (p))
-            if (t.hasProperty (wp->paramID))
-                p->setValueNotifyingHost ((float) t[wp->paramID]);
+            if (t.hasProperty (wp->paramID) && std::abs (p->getValue() - (float) t[wp->paramID]) > 1.0e-6f)
+            {
+                p->beginChangeGesture(); p->setValueNotifyingHost ((float) t[wp->paramID]); p->endChangeGesture();
+            }
     presetName = name;
     currentPreset = -1;
     presetDirty = false;

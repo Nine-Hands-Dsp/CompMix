@@ -1,5 +1,15 @@
 # CompMix - historique des modifications
 
+## 1.2.0 (25 déc. 2026)
+- Entrée sidechain externe : la cellule peut écouter un autre signal (Settings > External sidechain), avec le filtre et l'accentuation des aigus du détecteur.
+- Écran Graph : spectre avant traitement (surface) et après (trait) ; glisser verticalement dans une bande règle son Peak Reduction, la molette aussi, double-clic pour revenir à 0 ; la bande survolée s'éclaire et son décalage s'affiche sous sa réduction.
+- En multibande, chaque bande écoute sa propre sortie : Sidechain HPF et HF Emphasis ne servent plus qu'en mode simple (la bande grave n'est plus empêchée de compresser).
+- Changement de preset sans état intermédiaire : chaque réglage passe directement à sa valeur.
+- Program Change MIDI : charge le preset d'usine correspondant.
+- Ctrl / Alt + clic sur un potard : valeur par défaut.
+- Ligne d'état : noms des réglages avec une majuscule à chaque mot.
+- Après un preset (flèches, menu, fichier, Program Change) : son nom s'affiche sans étoile ni ligne d'état ; un réglage fait apparaître l'étoile.
+
 ## 1.1.0 (21 déc. 2026)
 - Nouvelle façade en images (design « CompMix » 3600 x 1080) : panneau, potards rendus image par image (129 positions, reflet fixe en haut à gauche), jauges ambre, boutons COMP / LIMIT, GR / +4 / +10, 4X et MULTI avec leur état appuyé, voyants POWER et MULTI avec halo dosé par Glow, VU-mètre à aiguille dessinée sur le cadran du design.
 - Le nom du preset et la ligne d'état s'affichent dans l'écran de presets du design (police Orbitron) ; la ligne d'état remplace le nom sans fondu croisé puis le nom revient.

@@ -47,7 +47,7 @@ public:
     static juce::String bandId (int band, const char* what) { return "b" + juce::String (band + 1) + "_" + what; }
 
     std::atomic<float>* pPower = nullptr, *pGain = nullptr, *pPeak = nullptr, *pLimit = nullptr, *pHf = nullptr, *pHpf = nullptr,
-                      *pMix = nullptr, *pOut = nullptr, *pOs = nullptr, *pMulti = nullptr, *pPhase = nullptr, *pXo[3] {};
+                      *pMix = nullptr, *pOut = nullptr, *pOs = nullptr, *pMulti = nullptr, *pPhase = nullptr, *pXo[3] {}, *pExt = nullptr;
     struct BandParams { std::atomic<float>* pr = nullptr, *gain = nullptr, *mix = nullptr, *limit = nullptr, *solo = nullptr, *bypass = nullptr; };
     BandParams band[kBands];
     std::array<float, 3> crossovers() const;   // triées, en Hz
@@ -66,7 +66,8 @@ public:
         void push (const float* x, int n);
         int  pull (float* dst, int n);
     };
-    Fifo postFifo;
+    Fifo postFifo, preFifo;              // spectre après / avant traitement (écran Graph)
+    std::atomic<bool> keyConnected { false };   // entrée sidechain externe branchée par l'hôte
 
     //------------------------------------------------------------------ réglages d'interface (enregistrés avec le projet)
     std::atomic<int> uiSizeIdx { -1 };    // -1 = taille par défaut (60 %)
@@ -75,6 +76,7 @@ public:
     std::atomic<int> selectedBand { 0 };
     std::atomic<int> currentPreset { 0 };
     std::atomic<bool> presetDirty { false };
+    std::atomic<int> presetSerial { 0 };   // +1 à chaque chargement de preset (l'interface ne le prend pas pour un réglage)
     juce::String presetName { "Default" };
 
     //------------------------------------------------------------------ presets
@@ -101,6 +103,7 @@ private:
     std::atomic<float> pendingValue[kMaxParams];
     std::atomic<bool>  pendingSet[kMaxParams];
     std::atomic<int>   ccMin[128], ccMax[128];
+    std::atomic<int>   pendingProgram { -1 };   // Program Change MIDI -> preset d'usine (appliqué par le timer)
 
     double sr = 48000.0;
     int maxBlock = 512;
@@ -133,7 +136,7 @@ private:
     int osLatency = 0;
 
     // chemin sec retardé (MIX, POWER)
-    juce::AudioBuffer<float> dryDelay, dryBuf, wetBuf;
+    juce::AudioBuffer<float> dryDelay, dryBuf, wetBuf, keyBuf;
     int dryPos = 0;
     int activeLatency = 0;
     int lastMulti = -1, lastPhase = -1, lastOs = -1;
