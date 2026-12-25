@@ -6,7 +6,7 @@ if(APPLE)
   set(CMAKE_OSX_DEPLOYMENT_TARGET "10.13" CACHE STRING "" FORCE)
 endif()
 
-project(CompMix VERSION 1.2.1)
+project(CompMix VERSION 1.3.0)
 
 # JUCE 8.0.15 :
 #  1) dossier indique avec -DJUCE_DIR=...            (copie locale)

@@ -106,7 +106,6 @@ private:
     void selectBand (int b);
     void timerCallback() override;
     void applySize (float scale);
-    void setScaleIndex (int idx);
     static int scaleWidth (int idx);               // largeur de la fenetre a chaque taille du menu
     void useSoftwareRenderer();
     void trackHostWindow();
@@ -125,8 +124,8 @@ private:
     juce::Typeface::Ptr orbReg, orbMed, orbBold;
     CmMenu::MenuLnf menuLnf;
     std::unique_ptr<juce::FileChooser> chooser;
-    wiga::WindowMinSize hostLock;
-    nhsize::SizeKeeper sizeKeeper;
+    NineHandsSize::HostLock hostLock;
+    NineHandsSize::SizeKeeper sizeKeeper;
     int lastPresetSerial = 0;
 
     std::shared_ptr<CmSkin::Skin> skin;

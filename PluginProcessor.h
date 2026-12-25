@@ -4,6 +4,7 @@
 #include <array>
 #include <atomic>
 #include "OptoDsp.h"
+#include "NineHandsSize.h"
 
 //==============================================================================
 // CompMix (NINE HANDS | DSP) : compresseur optique
@@ -70,7 +71,7 @@ public:
     std::atomic<bool> keyConnected { false };   // entrée sidechain externe branchée par l'hôte
 
     //------------------------------------------------------------------ réglages d'interface (enregistrés avec le projet)
-    std::atomic<int> uiSizeIdx { -1 };    // -1 = taille par défaut (60 %)
+    NineHandsSize::OwnSize ownSize;          // taille choisie pour cette fenêtre, enregistrée avec le projet
     std::atomic<int> glowIdx { 3 };       // 25 / 50 / 75 / 100 %
     std::atomic<int> meterMode { 0 };     // GR / +4 / +10
     std::atomic<int> selectedBand { 0 };
