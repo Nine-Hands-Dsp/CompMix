@@ -1,5 +1,13 @@
 # CompMix - historique des modifications
 
+## 1.2.1 (25 déc. 2026)
+- Barre de presets : les flèches ◀ ▶ restent toujours affichées, même pendant un réglage, et un clic agit aussi à ce moment-là.
+- Le menu des presets s'ouvre centré sur la barre.
+- L'écran des presets n'est plus jamais vide.
+- Taille par défaut de la fenêtre : elle est gardée dans tous les cas (projet rouvert, chaîne ou preset rappelé), et les fenêtres déjà ouvertes la suivent.
+- Le nom du preset est visible dès l'ouverture de la fenêtre.
+- Menus communs avec une majuscule à chaque mot.
+
 ## 1.2.0 (25 déc. 2026)
 - Entrée sidechain externe : la cellule peut écouter un autre signal (Settings > External sidechain), avec le filtre et l'accentuation des aigus du détecteur.
 - Écran Graph : spectre avant traitement (surface) et après (trait) ; glisser verticalement dans une bande règle son Peak Reduction, la molette aussi, double-clic pour revenir à 0 ; la bande survolée s'éclaire et son décalage s'affiche sous sa réduction.

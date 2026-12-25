@@ -257,7 +257,7 @@ int main()
                 ed->timerCallback();
             }
         };
-        auto quiet = [&] { ed->statusTime = -10; ed->statusAlpha = 0; ed->nameAlpha = 1; };
+        auto quiet = [&] { ed->statusTime = -10; };
         // images à la taille physique de la capture (fil de fond), comme dans le plugin
         auto settle = [&] (float scale)
         {
@@ -296,7 +296,7 @@ int main()
         ed->showStatus ("GAIN   50.0");
         for (float a : { 0.0f, 0.3f, 0.6f, 1.0f })
         {
-            ed->statusAlpha = a; ed->nameAlpha = a > 0 ? 0.0f : 1.0f;
+            ed->statusTime = a > 0 ? Time::getMillisecondCounterHiRes() * 0.001 : -10.0;
             auto im = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
             std::cout << "ligne d'etat " << a << " : VU " << String (meanOf (im, ed->vuArea().toNearestInt()), 3)
                       << ", grand ecran " << String (meanOf (im, ed->bigDisplay().toNearestInt()), 3) << "\n";
@@ -315,9 +315,9 @@ int main()
         }
         // changement de preset : nom, sans étoile ni ligne d'état
         ed->prevNextPreset (1); ed->timerCallback();
-        std::cout << "apres fleche de preset : nom '" << p.presetName << "', etoile " << (int) p.presetDirty.load() << ", ligne d'etat " << ed->statusAlpha << "\n";
+        std::cout << "apres fleche de preset : nom '" << p.presetName << "', etoile " << (int) p.presetDirty.load() << ", ligne d'etat " << (ed->statusTime > 0 ? 1 : 0) << "\n";
         p.setParam ("gain", 60.0f); ed->timerCallback();
-        std::cout << "apres un reglage : etoile " << (int) p.presetDirty.load() << ", ligne d'etat " << ed->statusAlpha << "\n";
+        std::cout << "apres un reglage : etoile " << (int) p.presetDirty.load() << ", ligne d'etat " << (ed->statusTime > 0 ? 1 : 0) << "\n";
     }
     return 0;
 }

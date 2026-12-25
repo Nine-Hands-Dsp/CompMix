@@ -4,6 +4,7 @@
 #include "CmMenu.h"
 #include "CmSkin.h"
 #include "WindowMinSize.h"
+#include "NineHandsDefaultSize.h"
 
 //==============================================================================
 //  Fenêtre de CompMix : façade en images (design/, 3600 x 1080) ; MULTI ouvre
@@ -106,6 +107,7 @@ private:
     void timerCallback() override;
     void applySize (float scale);
     void setScaleIndex (int idx);
+    static int scaleWidth (int idx);               // largeur de la fenetre a chaque taille du menu
     void useSoftwareRenderer();
     void trackHostWindow();
     void prevNextPreset (int dir);
@@ -124,6 +126,8 @@ private:
     CmMenu::MenuLnf menuLnf;
     std::unique_ptr<juce::FileChooser> chooser;
     wiga::WindowMinSize hostLock;
+    nhsize::SizeKeeper sizeKeeper;
+    int lastPresetSerial = 0;
 
     std::shared_ptr<CmSkin::Skin> skin;
     CmSkin::Builder builder;
@@ -143,11 +147,11 @@ private:
     double lastRendererCheck = 0, lastPaint = 0, pendingSince = 0;
     juce::String status, lastStatusDrawn;
     double statusTime = -10.0;
-    float statusAlpha = 0.0f, nameAlpha = 1.0f;
+    bool statusOn = false;
     bool shownMulti = false;
     float vuDb = -20.0f, drawnVu = 1.0e9f, powerLed = 1.0f, multiLed = 0.0f;
     std::vector<float> lastParamValues;
-    int lastMeter = -1, lastGlow = -1, lastBand = -1, lastSerial = -1;
+    int lastMeter = -1, lastGlow = -1, lastBand = -1;
     juce::String lastName;
     bool lastDirty = false;
 

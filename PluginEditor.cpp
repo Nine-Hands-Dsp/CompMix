@@ -1,5 +1,4 @@
 #include "PluginEditor.h"
-#include "NineHandsDefaultSize.h"
 #include "NineHandsStatusText.h"
 #include "BinaryData.h"
 
@@ -125,7 +124,7 @@ CompMixEditor::CompMixEditor (CompMixProcessor& p) : AudioProcessorEditor (p), p
     powerLed = proc.pPower->load() > 0.5f ? 1.0f : 0.0f;
     multiLed = shownMulti ? 1.0f : 0.0f;
     lastName = proc.presetName; lastDirty = proc.presetDirty.load();
-    lastSerial = proc.presetSerial.load();
+    lastPresetSerial = proc.presetSerial.load();
 
     setResizable (true, true);
     const int idx = nhsize::openIndex ("CompMix", proc.uiSizeIdx.load(), 3);   // taille de l'instance, sinon taille par défaut choisie
@@ -162,6 +161,12 @@ void CompMixEditor::applySize (float scale)
     hostLock.setMaximumSize (maxW, maxH);
     scale = jlimit (kDefaultScale, kMaxScale, scale);
     setSize ((int) std::round (kRefW * scale), (int) std::round (H * scale));
+}
+
+int CompMixEditor::scaleWidth (int idx)
+{
+    static const float k[3] = { 0.6f, 0.75f, 1.0f };
+    return (int) std::round (kRefW * k[jlimit (0, 2, idx)]);
 }
 
 void CompMixEditor::setScaleIndex (int idx)
@@ -328,7 +333,7 @@ void CompMixEditor::paintFacade (Graphics& g)
 {
     const auto& s = *skin;
     drawSprite (g, s.panel, 0, 0, M::kDesignWidth, M::kDesignHeight);
-    if (! s.complete) return;
+    if (! s.complete) { paintPresetScreen (g); return; }       // images en cours de préparation : le nom du preset est déjà là
 
     // potards, puis jauges (piste + arc de valeur)
     for (int i = 0; i < 6; ++i)
@@ -405,18 +410,7 @@ void CompMixEditor::paintPresetScreen (Graphics& g)
     const auto r = presetRect();
     const float k = u();
     Graphics::ScopedSaveState ss (g);
-    if (statusAlpha > 0.001f)                                  // ligne d'état : remplace le nom (jamais les deux à la fois)
-    {
-        g.setFont (font (1, 30.0f * k));
-        g.setColour (cAmber.withAlpha (statusAlpha));
-        nhstatus::draw (g, status, r.reduced (60.0f * k, 0), Justification::centred);
-        return;
-    }
-    if (nameAlpha <= 0.001f) return;
-    g.setFont (font (1, 30.0f * k));
-    g.setColour (cWhite.withAlpha (nameAlpha));
-    const String name = proc.presetName + (proc.presetDirty.load() ? " *" : "");
-    g.drawFittedText (name, r.reduced (95.0f * k, 0).toNearestInt(), Justification::centred, 1, 0.8f);
+    // flèches toujours affichées ; entre elles, la ligne d'état ou le nom du preset
     for (int side = 0; side < 2; ++side)
     {
         const bool hl = hoverHit.kind == (side == 0 ? kPresetPrev : kPresetNext);
@@ -424,9 +418,18 @@ void CompMixEditor::paintPresetScreen (Graphics& g)
         Path t;
         if (side == 0) t.addTriangle (cx + h * 0.6f, cy - h, cx + h * 0.6f, cy + h, cx - h * 0.8f, cy);
         else           t.addTriangle (cx - h * 0.6f, cy - h, cx - h * 0.6f, cy + h, cx + h * 0.8f, cy);
-        g.setColour ((hl ? Colours::white : cGrey.withAlpha (0.75f)).withMultipliedAlpha (nameAlpha));
+        g.setColour (hl ? Colours::white : cGrey.withAlpha (0.75f));
         g.fillPath (t);
     }
+    g.setFont (font (1, 30.0f * k));
+    if (statusOn)
+    {
+        g.setColour (cAmber);
+        nhstatus::draw (g, status, r.reduced (95.0f * k, 0), Justification::centred);
+        return;
+    }
+    g.setColour (cWhite);
+    g.drawFittedText (proc.presetName + (proc.presetDirty.load() ? " *" : ""), r.reduced (95.0f * k, 0).toNearestInt(), Justification::centred, 1, 0.8f);
 }
 
 void CompMixEditor::paintGraph (Graphics& g)
@@ -736,7 +739,7 @@ void CompMixEditor::mouseDown (const MouseEvent& e)
             return;
         case kLed: toggleParam (h.index == 0 ? "power" : "multi"); repaint(); return;
         case kPresetPrev: case kPresetNext: case kPresetName:
-            if (statusAlpha > 0.001f) { statusTime = -10.0; statusAlpha = 0.0f; nameAlpha = 1.0f; repaint (presetRect().expanded (4).toNearestInt()); return; }
+            statusTime = -10.0;                                // la ligne d'état ne bloque pas les clics
             if (h.kind == kPresetPrev) prevNextPreset (-1);
             else if (h.kind == kPresetNext) prevNextPreset (1);
             else showPresetMenu();
@@ -906,10 +909,11 @@ void CompMixEditor::showPresetMenu()
     for (int i = 0; i < (int) fp.size(); ++i)
         m.addItem (i + 1, fp[(size_t) i].name, true, proc.currentPreset.load() == i && ! proc.presetDirty.load());
     m.addSeparator();
-    m.addItem (900, "Save preset...");
-    m.addItem (901, "Load preset...");
-    m.showMenuAsync (PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (presetRect().toNearestInt())), [this] (int r)
+    m.addItem (900, "Save Preset...");
+    m.addItem (901, "Load Preset...");
+    m.showMenuAsync (NineHandsWindow::centredOn (m, menuLnf, localAreaToGlobal (presetRect().toNearestInt())), [this, alive = Component::SafePointer<Component> (this)] (int r)
     {
+        if (alive == nullptr) return;
         if (r >= 1 && r < 900) proc.loadFactoryPreset (r - 1);
         else if (r == 900) savePreset();
         else if (r == 901) loadPreset();
@@ -932,7 +936,7 @@ void CompMixEditor::savePreset()
     {
         auto f = fc.getResult();
         if (f == File()) return;
-        f = f.withFileExtension ("compmix");
+        f = NineHandsSettings::withExtension (f, "compmix");
         if (auto xml = proc.savePresetTree().createXml()) xml->writeTo (f);
         proc.presetName = f.getFileNameWithoutExtension();
         proc.presetDirty = false; proc.currentPreset = -1;
@@ -955,8 +959,7 @@ void CompMixEditor::loadPreset()
 
 void CompMixEditor::showStatus (const String& s)
 {
-    status = s; statusTime = nowS();
-    statusAlpha = 1.0f; nameAlpha = 0.0f;                 // remplace le nom tout de suite, sans fondu croisé
+    status = s; statusTime = nowS(); statusOn = s.isNotEmpty();      // remplace le nom tout de suite, sans fondu
 }
 
 //==============================================================================
@@ -971,12 +974,13 @@ void CompMixEditor::showParamMidiMenu (RangedAudioParameter* p)
     const int cc = proc.ccForParam (pi);
     const String name = p->getName (40);
     PopupMenu m; m.setLookAndFeel (&menuLnf);
-    CmMenu::addHeader (m, fonts, CmMenu::icoMidi, cAmber, name, cc >= 0 ? "MIDI: CC " + String (cc) : String ("MIDI: not assigned"));
+    CmMenu::addHeader (m, fonts, CmMenu::icoMidi, cAmber, name, cc >= 0 ? "MIDI: CC " + String (cc) : String ("MIDI: Not Assigned"));
     m.addItem (1, "MIDI Learn: " + name, true, proc.learnParam.load() == pi);
     m.addItem (2, "Clear MIDI: " + name, cc >= 0);
-    m.addItem (3, "Cancel MIDI learn", proc.learnParam.load() >= 0);
-    m.showMenuAsync (PopupMenu::Options().withMousePosition(), [this, pi] (int r)
+    m.addItem (3, "Cancel MIDI Learn", proc.learnParam.load() >= 0);
+    m.showMenuAsync (PopupMenu::Options().withMousePosition(), [this, pi, alive = Component::SafePointer<Component> (this)] (int r)
     {
+        if (alive == nullptr) return;
         if (r == 1) proc.learnParam = pi;
         else if (r == 2) proc.clearMidiFor (pi);
         else if (r == 3) proc.learnParam = -1;
@@ -989,12 +993,13 @@ void CompMixEditor::showBandMenu (int b)
     const double lo = b == 0 ? 20.0 : xo[(size_t) b - 1], hi = b == 3 ? 20000.0 : xo[(size_t) b];
     PopupMenu m; m.setLookAndFeel (&menuLnf);
     CmMenu::addHeader (m, fonts, CmMenu::icoEq, cAmber, kBandNames[b], hzStr (lo) + " - " + hzStr (hi));
-    m.addItem (1, "Solo band", true, proc.band[b].solo->load() > 0.5f);
-    m.addItem (2, "Bypass band", true, proc.band[b].bypass->load() > 0.5f);
+    m.addItem (1, "Solo Band", true, proc.band[b].solo->load() > 0.5f);
+    m.addItem (2, "Bypass Band", true, proc.band[b].bypass->load() > 0.5f);
     m.addSeparator();
-    m.addItem (3, "Clear all solos", [this] { bool any = false; for (int i = 0; i < 4; ++i) any = any || proc.band[i].solo->load() > 0.5f; return any; }());
-    m.showMenuAsync (PopupMenu::Options().withMousePosition(), [this, b] (int r)
+    m.addItem (3, "Clear All Solos", [this] { bool any = false; for (int i = 0; i < 4; ++i) any = any || proc.band[i].solo->load() > 0.5f; return any; }());
+    m.showMenuAsync (PopupMenu::Options().withMousePosition(), [this, b, alive = Component::SafePointer<Component> (this)] (int r)
     {
+        if (alive == nullptr) return;
         if (r == 1) toggleParam (CompMixProcessor::bandId (b, "solo").toRawUTF8());
         else if (r == 2) toggleParam (CompMixProcessor::bandId (b, "bypass").toRawUTF8());
         else if (r == 3) for (int i = 0; i < 4; ++i) setParamValue (CompMixProcessor::bandId (i, "solo"), 0.0f);
@@ -1005,24 +1010,24 @@ void CompMixEditor::showBandMenu (int b)
 PopupMenu CompMixEditor::buildContextMenu()
 {
     PopupMenu m; m.setLookAndFeel (&menuLnf);
-    CmMenu::addHeader (m, fonts, CmMenu::icoEq, cAmber, "CompMix", "Optical compressor  v" + String (JucePlugin_VersionString));
+    CmMenu::addHeader (m, fonts, CmMenu::icoEq, cAmber, "CompMix", "Optical Compressor  v" + String (JucePlugin_VersionString));
     PopupMenu fact, settings, phase, meter, midi, size, gl;
     const auto& fp = CompMixProcessor::factoryPresets();
     for (int i = 0; i < (int) fp.size(); ++i) fact.addItem (1 + i, fp[(size_t) i].name, true, proc.currentPreset.load() == i && ! proc.presetDirty.load());
-    m.addSubMenu ("Factory presets", fact);
-    m.addItem (90, "Load user preset...");
-    m.addItem (91, "Save user preset...");
+    m.addSubMenu ("Factory Presets", fact);
+    m.addItem (90, "Load User Preset...");
+    m.addItem (91, "Save User Preset...");
     m.addSeparator();
     settings.addItem (100, "Oversampling 4x", true, proc.pOs->load() > 0.5f);
     settings.addItem (101, "Multiband", true, proc.pMulti->load() > 0.5f);
-    phase.addItem (110, "Minimum phase (no latency)", true, (int) proc.pPhase->load() == 0);
-    phase.addItem (111, "Linear phase", true, (int) proc.pPhase->load() == 1);
-    settings.addSubMenu ("Crossover phase", phase);
+    phase.addItem (110, "Minimum Phase (No Latency)", true, (int) proc.pPhase->load() == 0);
+    phase.addItem (111, "Linear Phase", true, (int) proc.pPhase->load() == 1);
+    settings.addSubMenu ("Crossover Phase", phase);
     static const char* mt[3] = { "Gain reduction", "Output +4", "Output +10" };
     for (int i = 0; i < 3; ++i) meter.addItem (120 + i, mt[i], true, proc.meterMode.load() == i);
     settings.addSubMenu ("Meter", meter);
     settings.addSeparator();
-    settings.addItem (102, proc.keyConnected.load() ? String ("External sidechain") : String ("External sidechain  (connect the sidechain input)"),
+    settings.addItem (102, proc.keyConnected.load() ? String ("External Sidechain") : String ("External Sidechain  (Connect The Sidechain Input)"),
                       true, proc.pExt->load() > 0.5f);
     m.addSubMenu ("Settings", settings);
     m.addSeparator();
@@ -1032,13 +1037,13 @@ PopupMenu CompMixEditor::buildContextMenu()
     {
         const int pi = proc.paramIndexOf (ids[i]);
         const int cc = proc.ccForParam (pi);
-        midi.addItem (200 + i, "Learn: " + proc.getParameters()[pi]->getName (40) + (cc >= 0 ? "  (CC " + String (cc) + ")" : String ("  (not assigned)")), true, proc.learnParam.load() == pi);
+        midi.addItem (200 + i, "Learn: " + proc.getParameters()[pi]->getName (40) + (cc >= 0 ? "  (CC " + String (cc) + ")" : String ("  (Not Assigned)")), true, proc.learnParam.load() == pi);
     }
     midi.addSeparator();
-    midi.addItem (250, "Cancel MIDI learn", proc.learnParam.load() >= 0);
-    midi.addItem (251, "Clear all MIDI assignments");
+    midi.addItem (250, "Cancel MIDI Learn", proc.learnParam.load() >= 0);
+    midi.addItem (251, "Clear All MIDI Assignments");
     midi.addSeparator();
-    midi.addItem (252, "Program Change = factory presets", false, false);
+    midi.addItem (252, "Program Change = Factory Presets", false, false);
     m.addSubMenu ("MIDI", midi);
     m.addSeparator();
     static const char* sz[3] = { "60 %", "75 %", "100 %" };
@@ -1047,20 +1052,20 @@ PopupMenu CompMixEditor::buildContextMenu()
     PopupMenu defSizes;
     for (int i = 0; i < 3; ++i)
     {
-        size.addItem (130 + i, String (sz[i]) + (i == defSz ? "  (default)" : ""), true, cur == i);
+        size.addItem (130 + i, String (sz[i]) + (i == defSz ? "  (Default)" : ""), true, cur == i);
         defSizes.addItem (nhsize::idDefault + i, sz[i], true, i == defSz);
     }
     size.addSeparator();
-    size.addSubMenu ("Default size", defSizes);     // taille des nouvelles fenêtres, commune à toutes les instances
-    m.addSubMenu ("Plugin size", size);
-    for (int i = 0; i < 4; ++i) gl.addItem (140 + i, "Glow " + String ((i + 1) * 25) + " %" + (i == 3 ? "  (default)" : ""), true, proc.glowIdx.load() == i);
-    m.addSubMenu ("Glow intensity", gl);
+    size.addSubMenu ("Default Size", defSizes);     // taille des nouvelles fenêtres, commune à toutes les instances
+    m.addSubMenu ("Plugin Size", size);
+    for (int i = 0; i < 4; ++i) gl.addItem (140 + i, "Glow " + String ((i + 1) * 25) + " %" + (i == 3 ? "  (Default)" : ""), true, proc.glowIdx.load() == i);
+    m.addSubMenu ("Glow Intensity", gl);
     return m;
 }
 
 void CompMixEditor::showMainMenu()
 {
-    buildContextMenu().showMenuAsync (PopupMenu::Options().withMousePosition(), [this] (int r) { handleMainMenu (r); });
+    buildContextMenu().showMenuAsync (PopupMenu::Options().withMousePosition(), [this, alive = Component::SafePointer<Component> (this)] (int r) { if (alive == nullptr) return; handleMainMenu (r); });
 }
 
 void CompMixEditor::handleMainMenu (int r)
@@ -1150,6 +1155,7 @@ void CompMixEditor::timerCallback()
 {
     const double t = nowS();
     if ((void*) getPeer() != lastPeer || t - lastRendererCheck > 1.0) { useSoftwareRenderer(); trackHostWindow(); }
+    sizeKeeper.tick (*this, getWidth(), [this] { return scaleWidth (nhsize::openIndex ("CompMix", proc.uiSizeIdx.load(), 3)); }, [this] (int) { setScaleIndex (nhsize::openIndex ("CompMix", proc.uiSizeIdx.load(), 3)); });
     if (pendingSince > 0.0 && t - pendingSince > 1.5 && isShowing())                 // chien de garde
     {
         lastPeer = nullptr; useSoftwareRenderer(); repaint(); pendingSince = 0.0;
@@ -1169,7 +1175,8 @@ void CompMixEditor::timerCallback()
     // réglages qui bougent (souris, automation, MIDI) -> ligne d'état
     auto& params = proc.getParameters();
     bool changed = false;
-    const String st0 = status; const double stT0 = statusTime; int nChanged = 0;
+    const String st0 = status; const double stT0 = statusTime; const bool dirty0 = proc.presetDirty.load(); int nChanged = 0;
+    const int serial = proc.presetSerial.load(); const bool presetLoaded = serial != lastPresetSerial; lastPresetSerial = serial;
     for (int i = 0; i < params.size() && i < (int) lastParamValues.size(); ++i)
     {
         const float v = params[i]->getValue();
@@ -1180,16 +1187,11 @@ void CompMixEditor::timerCallback()
             changed = true;
         }
     }
-    const int serial = proc.presetSerial.load();
-    if (serial != lastSerial)   // preset chargé (flèches, menu, fichier, Program Change) : son nom tout de suite, ni ligne d'état ni étoile
+    if (nChanged > 2 || presetLoaded)   // changement de preset : le nom du nouveau preset tout de suite, ni ligne d'état ni étoile
     {
-        lastSerial = serial;
-        proc.presetDirty = false;
-        if (nChanged > 0)
-        {
-            if (t - stT0 < 0.15 && st0.isNotEmpty()) { status = st0; statusTime = stT0; }
-            else { statusTime = -10.0; statusAlpha = 0.0f; nameAlpha = 1.0f; }
-        }
+        proc.presetDirty = dirty0;
+        if (t - stT0 < 0.15) { status = st0; statusTime = stT0; }
+        else statusTime = -10.0;
     }
     else if (nChanged > 0) proc.presetDirty = true;      // un réglage : ligne d'état + étoile « modifié »
     if (changed) repaint();
@@ -1226,19 +1228,10 @@ void CompMixEditor::timerCallback()
         if (std::abs (vuDb - drawnVu) > 0.02f) { drawnVu = vuDb; askRepaint (vuArea().expanded (2).toNearestInt()); }
     }
 
-    // ligne d'état : visible 2,5 s après le dernier réglage, puis le nom du preset revient
-    if (statusAlpha > 0.0f)
+    // ligne d'état : visible 2,5 s après le dernier réglage, puis le nom du preset revient (sans fondu, jamais d'écran vide)
+    if (const bool on = t - statusTime < 2.5 && status.isNotEmpty(); on != statusOn || (on && status != lastStatusDrawn))
     {
-        if (t - statusTime >= 2.5)
-        {
-            statusAlpha = jmax (0.0f, statusAlpha - 0.11f);
-            askRepaint (presetRect().expanded (4).toNearestInt());
-        }
-        else if (status != lastStatusDrawn) { lastStatusDrawn = status; askRepaint (presetRect().expanded (4).toNearestInt()); }
-    }
-    else if (nameAlpha < 1.0f)
-    {
-        nameAlpha = jmin (1.0f, nameAlpha + 0.2f);
+        statusOn = on; lastStatusDrawn = status;
         askRepaint (presetRect().expanded (4).toNearestInt());
     }
 

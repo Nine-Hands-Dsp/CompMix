@@ -76,7 +76,7 @@ public:
     std::atomic<int> selectedBand { 0 };
     std::atomic<int> currentPreset { 0 };
     std::atomic<bool> presetDirty { false };
-    std::atomic<int> presetSerial { 0 };   // +1 à chaque chargement de preset (l'interface ne le prend pas pour un réglage)
+    std::atomic<int> presetSerial { 0 };     // +1 à chaque preset chargé : son nom tout de suite, ni ligne d'état ni étoile
     juce::String presetName { "Default" };
 
     //------------------------------------------------------------------ presets
