@@ -1,5 +1,13 @@
 # CompMix - historique des modifications
 
+## 1.4.0 (26 déc. 2026)
+- Nouveau moteur de compression en mode simple : courbe à genou doux (environ 3,2:1), attaque très rapide, retour en trois temps, détection sur l'entrée.
+- Peak Reduction règle maintenant un seuil : 0 = 0 dB, 100 = -60 dB.
+- Gain : 0 dB au milieu, de -INF à +36 dB.
+- Le détecteur ignore l'extrême grave ; Sidechain HPF le relève encore.
+- Mode simple sans coloration ; les lampes et le suréchantillonnage 4X ne servent plus qu'en multibande (aucune latence en mode simple).
+- En multibande, Peak Reduction de chaque bande décale son seuil de -20 à +20 dB.
+
 ## 1.3.1 (25 déc. 2026)
 - Une taille de fenêtre changée à la main (menu Plugin Size ou coin tiré à la souris) vaut tant que la session est ouverte, même si la fenêtre est fermée puis rouverte. Elle n'est plus enregistrée : à la réouverture du projet, la fenêtre est à la taille par défaut.
 

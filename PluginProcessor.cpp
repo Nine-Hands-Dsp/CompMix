@@ -26,7 +26,7 @@ AudioProcessorValueTreeState::ParameterLayout CompMixProcessor::createLayout()
 
     add (std::make_unique<B> (ParameterID { "power", 1 }, "Power", true, AudioParameterBoolAttributes().withStringFromValueFunction (onOff)));
     add (std::make_unique<F> (ParameterID { "gain", 1 }, "Gain", NormalisableRange<float> (0.0f, 100.0f, 0.01f), 50.0f,
-                              A().withStringFromValueFunction ([] (float v, int) { const double d = cm::gainDb (v); return String (v, 1) + "  (" + (d > 0.04 ? "+" : "") + String (d, 1) + " dB)"; })));
+                              A().withStringFromValueFunction ([] (float v, int) { const double d = cm::gainLawDb (v); return v <= 0.0f ? String ("-INF dB") : (d > 0.004 ? "+" : "") + String (d, 2) + " dB"; })));
     add (std::make_unique<F> (ParameterID { "peak", 1 }, "Peak Reduction", NormalisableRange<float> (0.0f, 100.0f, 0.01f), 40.0f,
                               A().withStringFromValueFunction ([] (float v, int) { return String (v, 1); })));
     add (std::make_unique<B> (ParameterID { "limit", 1 }, "Limit", false,
@@ -123,7 +123,7 @@ std::array<float, 3> CompMixProcessor::crossovers() const
 
 int CompMixProcessor::latencyFor (bool multi, int phase, bool osOn) const
 {
-    return (multi && phase == 1 ? (firLen - 1) / 2 : 0) + (osOn ? osLatency : 0);
+    return (multi && phase == 1 ? (firLen - 1) / 2 : 0) + (multi && osOn ? osLatency : 0);   // le suréchantillonnage ne sert qu'aux lampes du mode multibande
 }
 
 void CompMixProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
@@ -163,12 +163,12 @@ void CompMixProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     keyBuf.setSize (2, maxBlock * 2); keyBuf.clear();
     monoTmp.assign ((size_t) maxBlock * 2, 0.0f);
 
-    sGain = Decibels::decibelsToGain (cm::gainDb (pGain->load()));
+    sGain = Decibels::decibelsToGain (cm::gainLawDb (pGain->load()), -200.0);
     sOut = Decibels::decibelsToGain ((double) pOut->load());
     sMix = pMix->load() * 0.01;
     sPower = pPower->load() > 0.5f ? 1.0 : 0.0;
-    sPeak = cm::peakReductionGain (pPeak->load());
-    for (int b = 0; b < kBands; ++b) { sBandMakeup[b] = 1; sBandMix[b] = 1; sBandPr[b] = 1; sBandOn[b] = 1; }
+    sThr = cm::peakReductionThreshold (pPeak->load());
+    for (int b = 0; b < kBands; ++b) { sBandMakeup[b] = 1; sBandMix[b] = 1; sBandPr[b] = 0; sBandOn[b] = 1; }
 
     lastMulti = pMulti->load() > 0.5f ? 1 : 0; lastPhase = (int) pPhase->load(); lastOs = pOs->load() > 0.5f ? 1 : 0;
     activeLatency = latencyFor (lastMulti == 1, lastPhase, lastOs == 1);
@@ -322,35 +322,34 @@ void CompMixProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& mid
         lastHpf = hpf; lastHf = hf;
         for (int b = 0; b < kBands; ++b)
         {
-            if (hpf <= 20.5f) scHpf[b][0].setIdentity(); else scHpf[b][0].highPass (hpf, 0.7071, sr);
+            scHpf[b][0].highPass (jmax ((double) hpf, cm::OpCell::kScHp), 0.7071, sr);   // passe-haut fixe du détecteur, relevé par Sidechain HPF
             if (hf < 0.05f) scHf[b].setIdentity(); else scHf[b].highShelf (2500.0, cm::hfEmphasisDb (hf), sr);
         }
     }
 
     const double aS = 1.0 - std::exp (-1.0 / (0.02 * sr));   // lissage des réglages : 20 ms
-    const double peakT = cm::peakReductionGain (pPeak->load());
+    const double thrT = cm::peakReductionThreshold (pPeak->load());
     const bool limit = pLimit->load() > 0.5f;
     float grMax = 0.0f;
     float bandGr[kBands] { 0, 0, 0, 0 };
 
     if (! multi)
     {
-        //---------------------------------------------------------- mode simple : une cellule T4 (stéréo liée), boucle de contre-réaction
+        //---------------------------------------------------------- mode simple : une cellule (stéréo liée), détection sur l'entrée ou la clé externe
         const float* in[2] = { dryBuf.getReadPointer (0), dryBuf.getReadPointer (1) };
         float* wo[2] = { wetBuf.getWritePointer (0), wetBuf.getWritePointer (1) };
         double minGain = 1.0;
         for (int i = 0; i < n; ++i)
         {
-            sPeak += (peakT - sPeak) * aS;
+            sThr += (thrT - sThr) * aS;
             double sc = 0.0;
             for (int ch = 0; ch < 2; ++ch)
             {
-                const double y = in[ch][i] * singleGain;
-                wo[ch][i] = (float) y;
-                const double det = useKey ? (double) keyBuf.getSample (ch, i) : y;   // clé externe ou contre-réaction
+                const double det = useKey ? (double) keyBuf.getSample (ch, i) : (double) in[ch][i];
                 sc = jmax (sc, std::abs (scHf[0].process (scHpf[0][0].process (det, ch), ch)));
             }
-            singleGain = single.process (sPeak * sc, limit);
+            singleGain = single.process (sc, sThr, limit);
+            for (int ch = 0; ch < 2; ++ch) wo[ch][i] = (float) (in[ch][i] * singleGain);
             minGain = jmin (minGain, singleGain);
         }
         grMax = (float) -Decibels::gainToDecibels (minGain);
@@ -406,7 +405,7 @@ void CompMixProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& mid
             }
         }
 
-        //---------------------------------------------------------- une cellule T4 par bande
+        //---------------------------------------------------------- une cellule par bande (le réglage de bande décale le seuil)
         bool anySolo = false;
         for (int b = 0; b < kBands; ++b) anySolo = anySolo || band[b].solo->load() > 0.5f;
         double prT[kBands], mkT[kBands], mixT[kBands], onT[kBands];
@@ -414,7 +413,7 @@ void CompMixProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& mid
         for (int b = 0; b < kBands; ++b)
         {
             const bool byp = band[b].bypass->load() > 0.5f;
-            prT[b]  = Decibels::decibelsToGain ((double) band[b].pr->load());
+            prT[b]  = (double) band[b].pr->load();
             mkT[b]  = byp ? 1.0 : Decibels::decibelsToGain ((double) band[b].gain->load());
             mixT[b] = byp ? 0.0 : band[b].mix->load() * 0.01;
             onT[b]  = anySolo ? (band[b].solo->load() > 0.5f ? 1.0 : 0.0) : 1.0;
@@ -423,7 +422,7 @@ void CompMixProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& mid
         double bandMin[kBands] { 1, 1, 1, 1 };
         for (int i = 0; i < n; ++i)
         {
-            sPeak += (peakT - sPeak) * aS;
+            sThr += (thrT - sThr) * aS;
             double sum[2] { 0, 0 };
             for (int b = 0; b < kBands; ++b)
             {
@@ -431,17 +430,16 @@ void CompMixProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& mid
                 sBandMakeup[b] += (mkT[b] - sBandMakeup[b]) * aS;
                 sBandMix[b] += (mixT[b] - sBandMix[b]) * aS;
                 sBandOn[b] += (onT[b] - sBandOn[b]) * aS;
-                double sc = 0.0, y[2];
+                double sc = 0.0;
+                for (int ch = 0; ch < 2; ++ch) sc = jmax (sc, std::abs ((double) bandBuf[b].getSample (ch, i)));   // chaque bande écoute son propre signal
+                cellGain[b] = cell[b].process (sc, sThr - sBandPr[b], lim[b]);
                 for (int ch = 0; ch < 2; ++ch)
                 {
                     const double x = bandBuf[b].getSample (ch, i);
-                    y[ch] = x * cellGain[b];
-                    sc = jmax (sc, std::abs (y[ch]));       // chaque bande écoute sa propre sortie (filtres du détecteur réservés au mode simple)
                     const double m = sBandMix[b];
-                    const double o = x * (1.0 - m) + y[ch] * m * sBandMakeup[b];
+                    const double o = x * (1.0 - m) + x * cellGain[b] * m * sBandMakeup[b];
                     sum[ch] += o * sBandOn[b];
                 }
-                cellGain[b] = cell[b].process (sPeak * sBandPr[b] * sc, lim[b]);
                 bandMin[b] = jmin (bandMin[b], cellGain[b]);
             }
             wetBuf.setSample (0, i, (float) sum[0]);
@@ -454,14 +452,15 @@ void CompMixProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& mid
     for (int b = 0; b < kBands; ++b) bandGrDb[b] = multi ? bandGr[b] : 0.0f;
 
     //-------------------------------------------------------------- GAIN + étages à lampes (suréchantillonnés 4x si demandé)
-    const double gainT = Decibels::decibelsToGain (cm::gainDb (pGain->load()));
+    const double gainT = Decibels::decibelsToGain (cm::gainLawDb (pGain->load()), -200.0);
     for (int i = 0; i < n; ++i)
     {
         sGain += (gainT - sGain) * aS;
         wetBuf.setSample (0, i, (float) (wetBuf.getSample (0, i) * sGain));
         wetBuf.setSample (1, i, (float) (wetBuf.getSample (1, i) * sGain));
     }
-    if (osOn && os != nullptr)
+    if (! multi) {}   // mode simple : chemin propre, sans coloration (comme mesuré)
+    else if (osOn && os != nullptr)
     {
         dsp::AudioBlock<float> blk (wetBuf.getArrayOfWritePointers(), 2, (size_t) n);
         auto up = os->processSamplesUp (blk);

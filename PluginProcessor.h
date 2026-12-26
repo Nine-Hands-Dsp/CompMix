@@ -112,9 +112,9 @@ private:
     // détecteurs : passe-haut + accentuation des aigus (une paire par bande, la 0 sert aussi au mode simple)
     cm::Biquad scHpf[kBands][2], scHf[kBands];
     float lastHpf = -1.0f, lastHf = -1.0f;
-    cm::OptoCell cell[kBands];
+    cm::OpCell cell[kBands];
     double cellGain[kBands] { 1, 1, 1, 1 };
-    cm::OptoCell single;
+    cm::OpCell single;
     double singleGain = 1.0;
 
     // séparation des bandes
@@ -145,8 +145,8 @@ private:
     double lastOut[2] { 0, 0 }, holdOut[2] { 0, 0 };
 
     // valeurs lissées
-    double sGain = 1, sOut = 1, sMix = 1, sPower = 1, sPeak = 0;
-    double sBandMakeup[kBands] { 1, 1, 1, 1 }, sBandMix[kBands] { 1, 1, 1, 1 }, sBandPr[kBands] { 1, 1, 1, 1 }, sBandOn[kBands] { 1, 1, 1, 1 };
+    double sGain = 1, sOut = 1, sMix = 1, sPower = 1, sPeak = 0, sThr = 0;
+    double sBandMakeup[kBands] { 1, 1, 1, 1 }, sBandMix[kBands] { 1, 1, 1, 1 }, sBandPr[kBands] { 0, 0, 0, 0 }, sBandOn[kBands] { 1, 1, 1, 1 };
     std::vector<float> monoTmp;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (CompMixProcessor)

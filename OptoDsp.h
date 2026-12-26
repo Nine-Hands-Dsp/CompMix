@@ -165,6 +165,55 @@ namespace cm
         }
     };
 
+
+    //------------------------------------------------------------------ compresseur à tube optique (mode « Op », calé sur mesures)
+    // détecteur de crête instantané, courbe à genou doux (ratio 3,18:1, genou 11,7 dB),
+    // réduction lissée en trois vitesses : rapide (0,64 ms / 29 ms), lente (instantanée / 0,23 s), mémoire (75 ms / 2 s)
+    struct OpCell
+    {
+        static constexpr double kRatio = 3.184026, kKnee = 11.747439, kThOffset = -0.052142;
+        static constexpr double kFastAtt = 0.000635106, kFastRel = 0.0288491, kSlowAtt = 0.000163374, kSlowRel = 0.228007;
+        static constexpr double kMemAtt = 0.0753353, kMemRel = 1.98901, kWFast = 0.855657, kWMem = 0.0267402;
+        static constexpr double kScHp = 87.396;      // passe-haut fixe du détecteur (mode simple)
+        static constexpr double kDetAtt = 0.0000138594;   // montée du détecteur (en dB), descente immédiate
+        double aDa = 0, e = -200.0, aFa = 0, aFr = 0, aSa = 0, aSr = 0, aMa = 0, aMr = 0, gf = 0, gs = 0, gm = 0;
+        static double coef (double s, double fs) { return 1.0 - std::exp (-1.0 / (s * fs)); }
+        void prepare (double fs)
+        {
+            aDa = coef (kDetAtt, fs); aFa = coef (kFastAtt, fs); aFr = coef (kFastRel, fs); aSa = coef (kSlowAtt, fs); aSr = coef (kSlowRel, fs);
+            aMa = coef (kMemAtt, fs); aMr = coef (kMemRel, fs); reset();
+        }
+        void reset() { gf = gs = gm = 0; e = -200.0; }
+        // peak : crête du détecteur (linéaire) ; thresholdDb : seuil ; limit : ratio 10:1, genou 6 dB
+        // renvoie le gain linéaire
+        inline double process (double peak, double thresholdDb, bool limit)
+        {
+            const double l = 20.0 * std::log10 (peak + 1.0e-9);
+            e = l > e ? e + (l - e) * aDa : l;
+            const double o = e - (thresholdDb + kThOffset);
+            const double R = limit ? 10.0 : kRatio, K = limit ? 6.0 : kKnee, sl = 1.0 - 1.0 / R;
+            double gr;
+            if (2.0 * o < -K) gr = 0.0;
+            else if (2.0 * std::abs (o) <= K) gr = sl * (o + K * 0.5) * (o + K * 0.5) / (2.0 * K);
+            else gr = sl * o;
+            gf += (gr - gf) * (gr > gf ? aFa : aFr);
+            gs += (gr - gs) * (gr > gs ? aSa : aSr);
+            gm += (gr - gm) * (gr > gm ? aMa : aMr);
+            const double G = (1.0 - kWMem) * (kWFast * gf + (1.0 - kWFast) * gs) + kWMem * gm;
+            return std::pow (10.0, -G / 20.0);
+        }
+    };
+
+    // PEAK REDUCTION (0..100) -> seuil en dB : 0 = 0 dB, 100 = -60 dB
+    inline double peakReductionThreshold (double pr) { return -0.6 * pr; }
+    // GAIN (0..100) -> dB : 50 = 0 dB, 0,72 dB par pas au-dessus de 20, courbe logarithmique en dessous (0 = silence)
+    inline double gainLawDb (double v)
+    {
+        if (v >= 20.0) return 0.72 * (v - 50.0);
+        if (v <= 0.0) return -200.0;
+        return -21.6 + 40.0 * std::log10 (v / 20.0);
+    }
+
     //------------------------------------------------------------------ correspondances des réglages
     // PEAK REDUCTION (0..100) -> gain du détecteur (linéaire). 0 = aucune compression.
     inline double peakReductionGain (double pr)
